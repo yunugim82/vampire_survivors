@@ -117,13 +117,28 @@ const Game = {
       }
     }
   },
-  updateGems(){
+  updateGems(dt){
     const p=this.player;
+    const magnetLevel=Skills.level('magnet');
+    const collectRadius=p.r+5+12;
+    const magnetRadius=collectRadius+magnetLevel*75;
     for(let i=this.gems.length-1;i>=0;i--){
       const g=this.gems[i];
-      const d=Math.hypot(p.x-g.x,p.y-g.y);
-      // 자석처럼 끌어당기지 않고, 캐릭터에 거의 닿아야 획득한다.
-      if(d<=p.r+g.r+1){this.gems.splice(i,1);this.gainXP(1);}
+      const dx=p.x-g.x,dy=p.y-g.y,d=Math.hypot(dx,dy)||0.001;
+
+      // 기본 획득 반경을 이전보다 넓혔다. 자석 능력이 있으면 더 먼 구슬을 끌어당긴다.
+      if(d<=collectRadius){
+        this.gems.splice(i,1);
+        this.gainXP(1);
+        continue;
+      }
+
+      if(magnetLevel>0&&d<=magnetRadius){
+        const pullSpeed=260+magnetLevel*95;
+        const step=Math.min(d-collectRadius,pullSpeed*dt);
+        g.x+=dx/d*step;
+        g.y+=dy/d*step;
+      }
     }
   },
   updateParticles(dt){
