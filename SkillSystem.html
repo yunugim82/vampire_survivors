@@ -267,7 +267,7 @@ const Skills = {
     if(burstLv){
       Game.burstClock+=dt;
       const interval=Math.max(1.7,3.8-(burstLv-1)*0.38);
-      const burstTargets=Game.enemies.filter(e=>e.hp>0);
+      const burstTargets=Game.enemies.filter(e=>e.hp>0&&e.x-Game.camera.x>=0&&e.x-Game.camera.x<=Game.width&&e.y-Game.camera.y>=0&&e.y-Game.camera.y<=Game.height);
       if(burstTargets.length&&Game.burstClock>=interval){
         Game.burstClock=0;
         const targetPool=burstTargets.slice();
@@ -302,7 +302,7 @@ const Skills = {
         Game.molotovClock=0;
         const count=molotovLv;
         const chosenSpots=[];
-        const enemyTargets=Game.enemies.filter(e=>e.hp>0);
+        const enemyTargets=Game.enemies.filter(e=>e.hp>0&&e.x-Game.camera.x>=0&&e.x-Game.camera.x<=Game.width&&e.y-Game.camera.y>=0&&e.y-Game.camera.y<=Game.height);
         const targetPool=enemyTargets.slice();
         const gravity=850;
         for(let i=0;i<count;i++){
@@ -352,6 +352,7 @@ const Skills = {
     if(!lv||!projectile||projectile.kind!=='seed')return;
     const chance=0.18+(lv-1)*0.07;
     if(Math.random()<chance){
+      Game.damageEnemy(enemy,Game.player.damage*(0.25+lv*0.12),Game.player.x,Game.player.y,0.25);
       enemy.slowTimer=Math.max(enemy.slowTimer||0,0.9+lv*0.28);
       enemy.slowFactor=0.42;
       for(let i=0;i<5;i++){
