@@ -6,8 +6,8 @@ const UI = {
     document.getElementById('timer').textContent=fmt(Game.elapsed);
     document.getElementById('killCount').textContent=Game.kills;
     document.getElementById('level').textContent=Game.level;
-    document.getElementById('hpBar').style.width=Math.max(0,Game.player.hp/Game.player.maxHp*100)+'%';
-    document.getElementById('xpBar').style.width=Game.xp/Game.xpNeed*100+'%';
+    document.getElementById('xpBar').style.width=Math.min(100,Game.xp/Game.xpNeed*100)+'%';
+    document.getElementById('xpText').textContent=Game.xp+' / '+Game.xpNeed;
   },
   levelUp(){
     const box=document.getElementById('upgradeChoices');box.innerHTML='';
