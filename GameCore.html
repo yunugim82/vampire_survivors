@@ -127,6 +127,7 @@ const Game = {
         b.arcAngle+=b.angularSpeed*dt;
         b.life-=dt;b.age+=dt;
         const halfSpan=b.arcSpan/2;
+        let removeArc=false;
         for(const e of this.enemies){
           if(e.hp<=0||(b.hitIds&&b.hitIds.includes(e)))continue;
           const dx=e.x-p.x,dy=e.y-p.y;
@@ -140,10 +141,10 @@ const Game = {
             b.hitIds.push(e);
             this.damageEnemy(e,b.damage,p.x,p.y,0.22);
             if(b.pierce>0)b.pierce--;
-            else break;
+            else{removeArc=true;break;}
           }
         }
-        if(b.life<=0)this.projectiles.splice(i,1);
+        if(b.life<=0||removeArc)this.projectiles.splice(i,1);
         continue;
       }
       // 폭탄은 지면 좌표와 높이를 따로 갱신해 공중 포물선으로 날아간 뒤 착지 시 폭발한다.
