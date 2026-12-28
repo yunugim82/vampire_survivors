@@ -31,13 +31,13 @@ const Skills = {
         desc:l=>'회전 잎날 '+Math.min(6,1+l)+'개. 궤도 반지름 '+(110+l*15)+'px. 잎날 1회 접촉 피해는 현재 공격력의 '+one(0.55+l*0.12)+'배입니다.',
         apply:l=>{}},
       {id:'wind', name:'바람 칼날', category:'weapon', max:5,
-        desc:l=>{const waves=l>=4?3:2;const per=Math.min(3,1+Math.floor((l-1)/2));return '연속 발사 '+waves+'회 × 회당 '+per+'개 (총 '+(waves*per)+'개). 발사 간격 '+one(Math.max(1.35,3.0-(l-1)*0.24))+'초. 칼날 길이 '+(116+l*14)+'px, 이동 속도 '+Math.round(345*(p.projectileSpeed/390))+'px/s, 피해 '+one(0.62+l*0.10)+'배, 관통 후 최대 '+(5+l*2)+'회 적중.';},
+        desc:l=>{const waves=l>=4?3:2;const per=Math.min(3,1+Math.floor((l-1)/2));return '플레이어를 중심으로 반지름 '+(100+l*10)+'px인 원의 90° 호 모양 칼날이 회전하며 휩씁니다. '+waves+'회 연속 발동 × 회당 '+per+'개. 재사용 간격 '+one(Math.max(1.35,3.0-(l-1)*0.24))+'초, 피해 '+one(0.62+l*0.10)+'배, 최대 '+(5+l*2)+'마리 관통.';},
         apply:l=>{}},
       {id:'burst', name:'폭풍 폭탄', category:'weapon', max:5,
-        desc:l=>'투척 주기 '+one(Math.max(1.7,3.8-(l-1)*0.38))+'초. 한 번에 '+(1+(l>=4?1:0))+'개 투척. 착지 폭발 반경 '+(76+l*15)+'px, 피해 '+one(1.35+l*0.28)+'배입니다.',
+        desc:l=>'투척 주기 '+one(Math.max(1.7,3.8-(l-1)*0.38))+'초. 한 번에 폭탄 '+l+'개를 적 방향으로 부채꼴 투척합니다. 착지 폭발 반경 '+(76+l*15)+'px, 폭탄 1개당 피해 '+one(1.35+l*0.28)+'배입니다.',
         apply:l=>{}},
       {id:'molotov', name:'화염병', category:'weapon', max:5,
-        desc:l=>'한 번 던질 때 화염병 '+l+'개를 서로 다른 무작위 지점에 투척. 주기 '+one(Math.max(2.6,4.8-(l-1)*0.42))+'초. 불 반경 '+(72+l*12)+'px, 유지 '+one(3.8+l*0.38)+'초, 0.42초마다 공격력의 '+one(0.5+l*0.16)+'배 피해.',
+        desc:l=>'한 번에 화염병 '+l+'개를 가까운 적들을 향해 투척합니다. 적 주변 45~120px 범위에 분산 착지합니다. 주기 '+one(Math.max(2.6,4.8-(l-1)*0.42))+'초. 불 반경 '+(72+l*12)+'px, 유지 '+one(3.8+l*0.38)+'초, 0.42초마다 공격력의 '+one(0.5+l*0.16)+'배 피해.',
         apply:l=>{}},
 
       // 공용 능력치 강화
@@ -126,6 +126,10 @@ const Skills = {
       flightTime:options.flightTime||0,age:0,
       z:options.z||0,vz:options.vz||0,gravity:options.gravity||0,spin:0,
       length:options.length||0,thickness:options.thickness||0,curve:options.curve||0,
+      arcAngle:options.arcAngle===undefined?angle:options.arcAngle,
+      arcSpan:options.arcSpan||Math.PI/2,
+      orbitRadius:options.orbitRadius||0,
+      angularSpeed:options.angularSpeed||0,
       delay:options.delay||0,fireDuration:options.fireDuration||0,
       hitIds:[],color:options.color||'#ffe28a',size:options.size||5
     });
@@ -156,11 +160,13 @@ const Skills = {
       shot.delay-=dt;
       if(shot.delay<=0){
         for(let j=0;j<shot.count;j++){
-          const spread=(j-(shot.count-1)/2)*0.13;
-          this.addProjectile(p.x,p.y,shot.angle+spread,{
-            kind:'wind',speed:shot.speed,damage:shot.damage,
-            life:2.1,r:7,pierce:shot.pierce,color:'#a5e9f5',size:20,
-            length:shot.length,thickness:shot.thickness,curve:shot.curve
+          const spread=(j-(shot.count-1)/2)*0.42;
+          this.addProjectile(p.x,p.y,shot.angle,{
+            kind:'windArc',speed:0,damage:shot.damage,
+            life:shot.duration,r:7,pierce:shot.pierce,color:'#a5e9f5',size:20,
+            arcAngle:shot.angle+spread-shot.sweepAngle/2,
+            arcSpan:shot.arcSpan,orbitRadius:shot.orbitRadius,
+            angularSpeed:shot.angularSpeed,thickness:shot.thickness
           });
         }
         Game.windQueue.splice(i,1);
@@ -243,12 +249,14 @@ const Skills = {
           Game.windQueue.push({
             delay:wave*0.17,angle,
             count:bladesPerWave,
-            speed:345*(p.projectileSpeed/390),
             damage:p.damage*(0.62+windLv*0.10),
-            pierce:4+windLv*2,
-            length:116+windLv*14,
-            thickness:20+windLv*2,
-            curve:22+windLv*3
+            pierce:5+windLv*2,
+            orbitRadius:100+windLv*10,
+            arcSpan:Math.PI/2,
+            sweepAngle:Math.PI/2,
+            angularSpeed:2.3,
+            duration:Math.PI/(2*2.3),
+            thickness:18+windLv*2
           });
         }
       }
@@ -269,11 +277,12 @@ const Skills = {
         const flightTime=Math.max(0.48,Math.min(1.15,distance/300));
         const speed=distance/flightTime;
         const gravity=900;
-        const count=1+(burstLv>=4?1:0);
+        const count=burstLv;
         for(let i=0;i<count;i++){
-          const spread=(i-(count-1)/2)*0.2;
+          const spread=(i-(count-1)/2)*0.12;
           this.addProjectile(p.x,p.y,angle+spread,{
             kind:'burst',speed,flightTime,vz:gravity*flightTime/2,gravity,
+            delay:i*0.11,
             damage:p.damage*(1.35+burstLv*0.28),
             life:flightTime+0.08,r:11,pierce:0,color:'#ffb85d',size:22,
             blastRadius:76+burstLv*15
@@ -291,23 +300,33 @@ const Skills = {
         Game.molotovClock=0;
         const count=molotovLv;
         const chosenSpots=[];
+        const enemyTargets=Game.enemies
+          .filter(e=>e.hp>0)
+          .map(e=>({enemy:e,distance:Math.hypot(e.x-p.x,e.y-p.y)}))
+          .sort((a,b)=>a.distance-b.distance);
         const gravity=850;
         for(let i=0;i<count;i++){
+          const baseTarget=enemyTargets.length?enemyTargets[i%Math.min(enemyTargets.length,Math.max(1,count))].enemy:null;
           let targetX=p.x,targetY=p.y,spotFound=false;
-          // 플레이어를 둘러싼 180~420px 범위에서 기존 불길과 겹치지 않는 위치를 찾는다.
-          for(let attempt=0;attempt<14;attempt++){
+          // 가까운 적을 기준으로 45~120px 정도 흩어져 착지시키되, 불 장판은 서로 떨어뜨린다.
+          for(let attempt=0;attempt<18;attempt++){
             const angle=Math.random()*Math.PI*2;
-            const distance=180+Math.random()*240;
-            const candidateX=Math.max(72,Math.min(Game.worldWidth-72,p.x+Math.cos(angle)*distance));
-            const candidateY=Math.max(72,Math.min(Game.worldHeight-72,p.y+Math.sin(angle)*distance));
+            const scatter=baseTarget?45+Math.random()*75:200+Math.random()*150;
+            const baseX=baseTarget?baseTarget.x:p.x;
+            const baseY=baseTarget?baseTarget.y:p.y;
+            const candidateX=Math.max(72,Math.min(Game.worldWidth-72,baseX+Math.cos(angle)*scatter));
+            const candidateY=Math.max(72,Math.min(Game.worldHeight-72,baseY+Math.sin(angle)*scatter));
             const separatedFromVolley=chosenSpots.every(q=>Math.hypot(candidateX-q.x,candidateY-q.y)>135);
-            const separatedFromFire=Game.fireZones.every(z=>Math.hypot(candidateX-z.x,candidateY-z.y)>z.radius+100);
+            const separatedFromFire=Game.fireZones.every(z=>Math.hypot(candidateX-z.x,candidateY-z.y)>z.radius+90);
             if(separatedFromVolley&&separatedFromFire){targetX=candidateX;targetY=candidateY;spotFound=true;break;}
           }
           if(!spotFound){
-            const angle=Math.random()*Math.PI*2,distance=210+Math.random()*170;
-            targetX=Math.max(72,Math.min(Game.worldWidth-72,p.x+Math.cos(angle)*distance));
-            targetY=Math.max(72,Math.min(Game.worldHeight-72,p.y+Math.sin(angle)*distance));
+            const angle=(i*2.39996)+Game.elapsed*.35;
+            const scatter=baseTarget?95:260;
+            const baseX=baseTarget?baseTarget.x:p.x;
+            const baseY=baseTarget?baseTarget.y:p.y;
+            targetX=Math.max(72,Math.min(Game.worldWidth-72,baseX+Math.cos(angle)*scatter));
+            targetY=Math.max(72,Math.min(Game.worldHeight-72,baseY+Math.sin(angle)*scatter));
           }
           chosenSpots.push({x:targetX,y:targetY});
           const dx=targetX-p.x,dy=targetY-p.y,distance=Math.hypot(dx,dy);
