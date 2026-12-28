@@ -8,7 +8,8 @@ const Game = {
   init(){
     this.canvas=document.getElementById('gameCanvas');
     this.ctx=this.canvas.getContext('2d');
-    this.width=this.canvas.width;this.height=this.canvas.height;
+    this.resizeCanvas();
+    window.addEventListener('resize',()=>this.resizeCanvas());
     this.bindInput();this.reset();
   },
   reset(){
@@ -17,6 +18,20 @@ const Game = {
     this.spawnClock=0;this.attackClock=0;this.invuln=0;this.flowerClock=0;this.windClock=0;this.burstClock=0;this.spiritClock=0;this.trapClock=0;this.projectileSerial=1;this.paused=false;
     this.player=Characters.create('A');
     this.keys={};this.updateCamera();UI.update();this.draw();
+  },
+  resizeCanvas(){
+    const rect=this.canvas.getBoundingClientRect();
+    const nextWidth=Math.max(1,Math.round(rect.width));
+    const nextHeight=Math.max(1,Math.round(rect.height));
+    if(this.canvas.width===nextWidth&&this.canvas.height===nextHeight)return;
+    this.canvas.width=nextWidth;
+    this.canvas.height=nextHeight;
+    this.width=nextWidth;
+    this.height=nextHeight;
+    if(this.player){
+      this.updateCamera();
+      this.draw();
+    }
   },
   bindInput(){
     window.addEventListener('keydown',e=>{
