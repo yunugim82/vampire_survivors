@@ -37,12 +37,13 @@ const Enemies = {
     const type=this.chooseType(Game.elapsed);
     const difficulty=1+Math.floor(Game.elapsed/150)*.15;
     const stats={
-      slime:{r:11,hp:2,speed:58+Math.min(18,Game.elapsed*.035),damage:12},
-      runner:{r:10,hp:1,speed:112+Math.min(20,Game.elapsed*.04),damage:10},
-      golem:{r:17,hp:7,speed:35,damage:24},
-      wisp:{r:11,hp:2,speed:74,damage:12},
-      spore:{r:13,hp:3,speed:43,damage:12},
-      bomber:{r:12,hp:2,speed:82,damage:27}
+      // 충돌 반경과 렌더링 크기를 함께 키워 적을 더 또렷하게 보이게 한다.
+      slime:{r:14,hp:2,speed:58+Math.min(18,Game.elapsed*.035),damage:12},
+      runner:{r:13,hp:1,speed:112+Math.min(20,Game.elapsed*.04),damage:10},
+      golem:{r:21,hp:7,speed:35,damage:24},
+      wisp:{r:14,hp:2,speed:74,damage:12},
+      spore:{r:16,hp:3,speed:43,damage:12},
+      bomber:{r:15,hp:2,speed:82,damage:27}
     }[type];
     const e={
       x,y,type,r:stats.r,hp:Math.ceil(stats.hp*difficulty),
