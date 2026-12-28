@@ -10,11 +10,25 @@ const UI = {
     document.getElementById('topExpBar').style.width=expPercent+'%';
   },
   levelUp(){
-    const box=document.getElementById('upgradeChoices');box.innerHTML='';
+    const box=document.getElementById('upgradeChoices');
+    box.innerHTML='';
     Skills.choose().forEach(skill=>{
-      const b=document.createElement('button');b.className='choice';
-      b.innerHTML='<strong>'+skill.name+'</strong><span>'+skill.desc+'</span>';
-      b.addEventListener('click',()=>{skill.apply();this.show('levelUpScreen',false);Game.paused=false;Game.lastTime=performance.now();});
+      const b=document.createElement('button');
+      b.className='choice choice-'+skill.category;
+      const tag=document.createElement('small');
+      tag.className='choice-meta';
+      tag.textContent=skill.categoryLabel+' · Lv.'+skill.nextLevel+'/'+skill.maxLevel;
+      const title=document.createElement('strong');
+      title.textContent=skill.name;
+      const desc=document.createElement('span');
+      desc.textContent=skill.desc;
+      b.appendChild(tag);b.appendChild(title);b.appendChild(desc);
+      b.addEventListener('click',()=>{
+        skill.apply();
+        this.show('levelUpScreen',false);
+        Game.paused=false;
+        Game.lastTime=performance.now();
+      });
       box.appendChild(b);
     });
     this.show('levelUpScreen',true);
