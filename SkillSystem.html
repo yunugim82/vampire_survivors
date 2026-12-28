@@ -31,13 +31,13 @@ const Skills = {
         desc:l=>'회전 잎날 '+Math.min(6,1+l)+'개. 궤도 반지름 '+(110+l*15)+'px. 잎날 1회 접촉 피해는 현재 공격력의 '+one(0.55+l*0.12)+'배입니다.',
         apply:l=>{}},
       {id:'wind', name:'바람 칼날', category:'weapon', max:5,
-        desc:l=>{const waves=l>=4?3:2;const per=Math.min(3,1+Math.floor((l-1)/2));return '플레이어를 중심으로 반지름 '+(100+l*10)+'px인 원의 90° 호 모양 칼날이 회전하며 휩씁니다. '+waves+'회 연속 발동 × 회당 '+per+'개. 재사용 간격 '+one(Math.max(1.35,3.0-(l-1)*0.24))+'초, 피해 '+one(0.62+l*0.10)+'배, 최대 '+(5+l*2)+'마리 관통.';},
+        desc:l=>{const waves=l>=4?3:2;const per=Math.min(3,1+Math.floor((l-1)/2));return '호 모양 칼날을 적 방향으로 발사합니다. 칼날 길이 '+(116+l*14)+'px. '+waves+'회 연속 발동 × 회당 '+per+'개. 재사용 간격 '+one(Math.max(1.35,3.0-(l-1)*0.24))+'초, 피해 '+one(0.62+l*0.10)+'배, 최대 '+(5+l*2)+'마리 관통.';},
         apply:l=>{}},
       {id:'burst', name:'폭풍 폭탄', category:'weapon', max:5,
-        desc:l=>'투척 주기 '+one(Math.max(1.7,3.8-(l-1)*0.38))+'초. 한 번에 폭탄 '+l+'개를 적 방향으로 부채꼴 투척합니다. 착지 폭발 반경 '+(76+l*15)+'px, 폭탄 1개당 피해 '+one(1.35+l*0.28)+'배입니다.',
+        desc:l=>'투척 주기 '+one(Math.max(1.7,3.8-(l-1)*0.38))+'초. 한 번에 폭탄 '+l+'개를 각각 무작위 적을 향해 투척합니다. 착지 폭발 반경 '+(76+l*15)+'px, 폭탄 1개당 피해 '+one(1.35+l*0.28)+'배입니다.',
         apply:l=>{}},
       {id:'molotov', name:'화염병', category:'weapon', max:5,
-        desc:l=>'한 번에 화염병 '+l+'개를 가까운 적들을 향해 투척합니다. 적 주변 45~120px 범위에 분산 착지합니다. 주기 '+one(Math.max(2.6,4.8-(l-1)*0.42))+'초. 불 반경 '+(72+l*12)+'px, 유지 '+one(3.8+l*0.38)+'초, 0.42초마다 공격력의 '+one(0.5+l*0.16)+'배 피해.',
+        desc:l=>'한 번에 화염병 '+l+'개를 각각 무작위 적을 향해 투척합니다. 선택된 적 주변 45~120px 범위에 분산 착지합니다. 주기 '+one(Math.max(2.6,4.8-(l-1)*0.42))+'초. 불 반경 '+(72+l*12)+'px, 유지 '+one(3.8+l*0.38)+'초, 0.42초마다 공격력의 '+one(0.5+l*0.16)+'배 피해.',
         apply:l=>{}},
 
       // 공용 능력치 강화
@@ -154,19 +154,18 @@ const Skills = {
       p.hp=Math.min(p.maxHp,p.hp+regenPerSecond*dt);
     }
 
-    // 이전 프레임에 예약된 바람 칼날을 짧은 간격으로 연속 발사한다.
+    // 예약된 바람 칼날을 일정 간격으로 발사한다. 칼날은 호 모양을 유지한 채 진행 방향으로 날아간다.
     for(let i=Game.windQueue.length-1;i>=0;i--){
       const shot=Game.windQueue[i];
       shot.delay-=dt;
       if(shot.delay<=0){
         for(let j=0;j<shot.count;j++){
           const spread=(j-(shot.count-1)/2)*0.42;
-          this.addProjectile(p.x,p.y,shot.angle,{
-            kind:'windArc',speed:0,damage:shot.damage,
-            life:shot.duration,r:7,pierce:shot.pierce,color:'#a5e9f5',size:20,
-            arcAngle:shot.angle+spread-shot.sweepAngle/2,
-            arcSpan:shot.arcSpan,orbitRadius:shot.orbitRadius,
-            angularSpeed:shot.angularSpeed,thickness:shot.thickness
+          this.addProjectile(p.x,p.y,shot.angle+spread,{
+            kind:'wind',speed:345*(p.projectileSpeed/390),damage:shot.damage,
+            life:1.45,r:7,pierce:shot.pierce,color:'#a5e9f5',size:20,
+            length:116+shot.level*14,thickness:18+shot.level*2,
+            curve:25+shot.level*3
           });
         }
         Game.windQueue.splice(i,1);
@@ -263,24 +262,27 @@ const Skills = {
     }
 
 
-    // 폭풍 폭탄: 가장 가까운 적을 향해 발사하고 충돌하면 넓은 범위로 폭발한다.
+    // 폭풍 폭탄: 폭탄마다 무작위 적 하나를 선택해 날아가고, 착지하면 범위 폭발한다.
     const burstLv=this.level('burst');
     if(burstLv){
       Game.burstClock+=dt;
       const interval=Math.max(1.7,3.8-(burstLv-1)*0.38);
-      const burstTarget=this.nearestTarget();
-      if(burstTarget&&Game.burstClock>=interval){
+      const burstTargets=Game.enemies.filter(e=>e.hp>0);
+      if(burstTargets.length&&Game.burstClock>=interval){
         Game.burstClock=0;
-        const dx=burstTarget.x-p.x,dy=burstTarget.y-p.y;
-        const distance=Math.hypot(dx,dy);
-        const angle=Math.atan2(dy,dx);
-        const flightTime=Math.max(0.48,Math.min(1.15,distance/300));
-        const speed=distance/flightTime;
+        const targetPool=burstTargets.slice();
         const gravity=900;
         const count=burstLv;
         for(let i=0;i<count;i++){
-          const spread=(i-(count-1)/2)*0.12;
-          this.addProjectile(p.x,p.y,angle+spread,{
+          if(!targetPool.length)targetPool.push(...burstTargets);
+          const targetIndex=Math.floor(Math.random()*targetPool.length);
+          const target=targetPool.splice(targetIndex,1)[0];
+          const dx=target.x-p.x,dy=target.y-p.y;
+          const distance=Math.hypot(dx,dy);
+          const angle=Math.atan2(dy,dx);
+          const flightTime=Math.max(0.48,Math.min(1.15,distance/300));
+          const speed=distance/flightTime;
+          this.addProjectile(p.x,p.y,angle,{
             kind:'burst',speed,flightTime,vz:gravity*flightTime/2,gravity,
             delay:i*0.11,
             damage:p.damage*(1.35+burstLv*0.28),
@@ -300,13 +302,13 @@ const Skills = {
         Game.molotovClock=0;
         const count=molotovLv;
         const chosenSpots=[];
-        const enemyTargets=Game.enemies
-          .filter(e=>e.hp>0)
-          .map(e=>({enemy:e,distance:Math.hypot(e.x-p.x,e.y-p.y)}))
-          .sort((a,b)=>a.distance-b.distance);
+        const enemyTargets=Game.enemies.filter(e=>e.hp>0);
+        const targetPool=enemyTargets.slice();
         const gravity=850;
         for(let i=0;i<count;i++){
-          const baseTarget=enemyTargets.length?enemyTargets[i%Math.min(enemyTargets.length,Math.max(1,count))].enemy:null;
+          if(targetPool.length===0&&enemyTargets.length)targetPool.push(...enemyTargets);
+          const targetIndex=targetPool.length?Math.floor(Math.random()*targetPool.length):-1;
+          const baseTarget=targetIndex>=0?targetPool.splice(targetIndex,1)[0]:null;
           let targetX=p.x,targetY=p.y,spotFound=false;
           // 가까운 적을 기준으로 45~120px 정도 흩어져 착지시키되, 불 장판은 서로 떨어뜨린다.
           for(let attempt=0;attempt<18;attempt++){
