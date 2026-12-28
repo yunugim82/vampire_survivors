@@ -62,8 +62,18 @@ const Game = {
     }
   },
   start(){
-    this.reset();this.running=true;this.lastTime=performance.now();
-    UI.show('startScreen',false);UI.show('gameOverScreen',false);UI.show('pauseScreen',false);
+    if(this.running)return;
+    if(!this.canvas||!this.ctx)this.init();
+    this.running=false;this.paused=false;
+    this.resizeCanvas();
+    UI.show('startScreen',false);
+    UI.show('gameOverScreen',false);
+    UI.show('pauseScreen',false);
+    this.reset();
+    this.running=true;
+    this.lastTime=performance.now();
+    // 오버레이를 숨긴 뒤 첫 프레임을 즉시 다시 그려 화면 갱신을 보장한다.
+    this.draw();
     requestAnimationFrame(t=>this.loop(t));
   },
   loop(t){
