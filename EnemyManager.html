@@ -1,31 +1,115 @@
 <script>
 const Enemies = {
+  getSpawnInterval(elapsed){
+    // 0초에는 약 1.15초마다, 4분 이후에는 약 0.38초마다 생성한다.
+    return Math.max(.38,1.15-Math.min(elapsed,240)*.0032);
+  },
+  chooseType(elapsed){
+    let table;
+    if(elapsed<30){
+      table=[['slime',76],['runner',24]];
+    }else if(elapsed<60){
+      table=[['slime',60],['runner',28],['wisp',12]];
+    }else if(elapsed<120){
+      table=[['slime',38],['runner',23],['golem',12],['wisp',17],['spore',10]];
+    }else if(elapsed<180){
+      table=[['slime',28],['runner',18],['golem',17],['wisp',16],['spore',16],['bomber',5]];
+    }else{
+      table=[['slime',22],['runner',17],['golem',17],['wisp',16],['spore',18],['bomber',10]];
+    }
+    let roll=Math.random()*100;
+    for(const [type,weight] of table){
+      roll-=weight;
+      if(roll<0)return type;
+    }
+    return 'slime';
+  },
   spawn(){
+    if(Game.enemies.length>=70)return;
     const p=Game.player;
     const angle=Math.random()*Math.PI*2;
-    const distance=430+Math.random()*170;
-    let x=p.x+Math.cos(angle)*distance;
-    let y=p.y+Math.sin(angle)*distance;
-    x=Math.max(20,Math.min(Game.worldWidth-20,x));
-    y=Math.max(20,Math.min(Game.worldHeight-20,y));
-    const tough=Game.elapsed>75&&Math.random()<.22;
-    Game.enemies.push({
-      x,y,r:tough?16:11,hp:tough?3:1,
-      speed:tough?48:65+Math.min(35,Game.elapsed*.25),
-      damage:tough?24:14,color:tough?'#d77bff':'#f07883',dead:false
-    });
+    const distance=460+Math.random()*170;
+    const x=Math.max(24,Math.min(Game.worldWidth-24,p.x+Math.cos(angle)*distance));
+    const y=Math.max(24,Math.min(Game.worldHeight-24,p.y+Math.sin(angle)*distance));
+    const type=this.chooseType(Game.elapsed);
+    const difficulty=1+Math.floor(Game.elapsed/150)*.15;
+    const stats={
+      slime:{r:11,hp:2,speed:58+Math.min(18,Game.elapsed*.035),damage:12},
+      runner:{r:10,hp:1,speed:112+Math.min(20,Game.elapsed*.04),damage:10},
+      golem:{r:17,hp:7,speed:35,damage:24},
+      wisp:{r:11,hp:2,speed:74,damage:12},
+      spore:{r:13,hp:3,speed:43,damage:12},
+      bomber:{r:12,hp:2,speed:82,damage:27}
+    }[type];
+    const e={
+      x,y,type,r:stats.r,hp:Math.ceil(stats.hp*difficulty),
+      maxHp:Math.ceil(stats.hp*difficulty),speed:stats.speed,
+      damage:stats.damage,color:'#ffffff',dead:false,
+      phase:Math.random()*Math.PI*2,
+      shootCooldown:.8+Math.random()*.8,
+      animTime:Math.random()*6
+    };
+    Game.enemies.push(e);
+  },
+  moveToward(e,dx,dy,d,dt,speedScale=1){
+    if(d<.001)return;
+    e.x+=dx/d*e.speed*speedScale*dt;
+    e.y+=dy/d*e.speed*speedScale*dt;
   },
   update(dt){
     const p=Game.player;
     for(const e of Game.enemies){
+      if(e.hp<=0)continue;
       const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;
-      e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt;
+      e.phase+=dt*(e.type==='wisp'?4.8:2.2);
+      e.animTime+=dt;
+
+      if(e.type==='wisp'){
+        const side=Math.sin(e.phase)*.62;
+        e.x+=(dx/d+(-dy/d)*side)*e.speed*dt;
+        e.y+=(dy/d+(dx/d)*side)*e.speed*dt;
+      }else if(e.type==='spore'){
+        // 포자 버섯은 거리를 유지하며 주기적으로 포자를 발사한다.
+        if(d>255)this.moveToward(e,dx,dy,d,dt,1);
+        else if(d<175)this.moveToward(e,-dx,-dy,d,dt,.85);
+        e.shootCooldown-=dt;
+        if(d<470&&e.shootCooldown<=0){
+          const aimX=p.x-e.x,aimY=p.y-e.y,aimD=Math.hypot(aimX,aimY)||1;
+          const shotSpeed=190;
+          Game.enemyShots.push({
+            x:e.x,y:e.y,vx:aimX/aimD*shotSpeed,vy:aimY/aimD*shotSpeed,
+            r:5,damage:e.damage,life:3.2
+          });
+          e.shootCooldown=Math.max(1.25,2.45-Game.elapsed*.002);
+        }
+      }else{
+        this.moveToward(e,dx,dy,d,dt);
+      }
+
+      if(e.type==='bomber'&&d<p.r+e.r+8){
+        Game.damagePlayer(e.damage);
+        // 폭발 시 주황빛 픽셀 파편
+        const colors=['#e85b36','#ff9a45','#ffd36b'];
+        for(let i=0;i<12;i++){
+          const a=Math.random()*Math.PI*2,speed=55+Math.random()*125;
+          Game.particles.push({
+            x:e.x,y:e.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
+            size:2+Math.floor(Math.random()*3),
+            color:colors[Math.floor(Math.random()*colors.length)],
+            life:.25+Math.random()*.25,maxLife:.5
+          });
+        }
+        e.hp=0;this.kill(e);
+        continue;
+      }
+
       if(d<p.r+e.r)Game.damagePlayer(e.damage);
     }
     Game.enemies=Game.enemies.filter(e=>e.hp>0);
   },
   kill(e){
-    if(e.dead)return;e.dead=true;Game.kills++;
+    if(e.dead)return;
+    e.dead=true;Game.kills++;
     Game.gems.push({x:e.x,y:e.y,r:5});
   }
 };
