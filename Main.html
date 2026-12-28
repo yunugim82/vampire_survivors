@@ -1,8 +1,27 @@
 <script>
-window.addEventListener('load',()=>{
-  Game.init();
-  document.getElementById('startButton').addEventListener('click',()=>Game.start());
-  document.getElementById('restartButton').addEventListener('click',()=>{UI.show('gameOverScreen',false);Game.start();});
-  document.getElementById('resumeButton').addEventListener('click',()=>Game.togglePause());
-});
+(()=>{
+  const boot=()=>{
+    if(window.__survivorBooted)return;
+    window.__survivorBooted=true;
+    try{
+      Game.init();
+      document.getElementById('startButton').addEventListener('click',()=>Game.start());
+      document.getElementById('restartButton').addEventListener('click',()=>{
+        UI.show('gameOverScreen',false);
+        Game.start();
+      });
+      document.getElementById('resumeButton').addEventListener('click',()=>Game.togglePause());
+    }catch(error){
+      window.__survivorBooted=false;
+      console.error('Game initialization failed:',error);
+    }
+  };
+
+  // 스크립트가 DOMContentLoaded 이후 실행된 경우에도 초기화를 놓치지 않는다.
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',boot,{once:true});
+  }else{
+    boot();
+  }
+})();
 </script>
