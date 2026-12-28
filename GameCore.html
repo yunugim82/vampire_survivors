@@ -3,8 +3,8 @@ const Game = {
   canvas:null, ctx:null, width:960, height:600, running:false, paused:false,
   worldWidth:10000, worldHeight:7500, camera:{x:0,y:0},
   lastTime:0, elapsed:0, kills:0, level:1, xp:0, xpNeed:5,
-  player:null, enemies:[], gems:[], projectiles:[], enemyShots:[], particles:[],
-  keys:{}, spawnClock:0, attackClock:0, invuln:0,
+  player:null, enemies:[], gems:[], projectiles:[], enemyShots:[], particles:[], traps:[], projectileSerial:1,
+  keys:{}, spawnClock:0, attackClock:0, invuln:0, flowerClock:0, windClock:0, spiritClock:0, trapClock:0,
   init(){
     this.canvas=document.getElementById('gameCanvas');
     this.ctx=this.canvas.getContext('2d');
@@ -13,9 +13,9 @@ const Game = {
   },
   reset(){
     this.elapsed=0;this.kills=0;this.level=1;this.xp=0;this.xpNeed=5;
-    this.enemies=[];this.gems=[];this.projectiles=[];this.enemyShots=[];this.particles=[];
-    this.spawnClock=0;this.attackClock=0;this.invuln=0;this.paused=false;
-    this.player={x:this.worldWidth/2,y:this.worldHeight/2,r:13,hp:100,maxHp:100,speed:230,damage:1,range:300,fireRate:1.05};
+    this.enemies=[];this.gems=[];this.projectiles=[];this.enemyShots=[];this.particles=[];this.traps=[];
+    this.spawnClock=0;this.attackClock=0;this.invuln=0;this.flowerClock=0;this.windClock=0;this.spiritClock=0;this.trapClock=0;this.projectileSerial=1;this.paused=false;
+    this.player=Characters.create('A');
     this.keys={};this.updateCamera();UI.update();this.draw();
   },
   bindInput(){
@@ -41,7 +41,7 @@ const Game = {
   update(dt){
     this.elapsed+=dt;this.invuln=Math.max(0,this.invuln-dt);
     this.updatePlayer(dt);this.updateCamera();
-    Enemies.update(dt);Skills.update(dt);this.updateProjectiles(dt);this.updateEnemyShots(dt);this.updateGems(dt);this.updateParticles(dt);
+    Enemies.update(dt);Skills.update(dt);this.updateProjectiles(dt);this.updateEnemyShots(dt);this.updateTraps(dt);this.updateGems(dt);this.updateParticles(dt);
     // 생존 시간이 길어질수록 생성 간격이 짧아지고, 후반에는 한 번에 여러 적이 등장한다.
     this.spawnClock+=dt;
     const spawnInterval=Enemies.getSpawnInterval(this.elapsed);
@@ -73,13 +73,35 @@ const Game = {
   updateProjectiles(dt){
     for(let i=this.projectiles.length-1;i>=0;i--){
       const b=this.projectiles[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
-      let hit=false;
+      let remove=b.life<=0;
       for(const e of this.enemies){
-        if(e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<e.r+b.r){
-          e.hp-=b.damage;hit=true;if(e.hp<=0)Enemies.kill(e);break;
+        if(e.hp<=0||(b.hitIds&&b.hitIds.includes(e)))continue;
+        if(Math.hypot(e.x-b.x,e.y-b.y)<e.r+b.r){
+          if(!b.hitIds)b.hitIds=[];
+          b.hitIds.push(e);
+          e.hp-=b.damage;
+          if(b.kind==='seed')Skills.onHit(e,b);
+          if(e.hp<=0)Enemies.kill(e);
+          if(b.pierce>0){b.pierce--;}
+          else{remove=true;break;}
         }
       }
-      if(hit||b.life<=0)this.projectiles.splice(i,1);
+      if(remove)this.projectiles.splice(i,1);
+    }
+  },
+  updateTraps(dt){
+    for(let i=this.traps.length-1;i>=0;i--){
+      const trap=this.traps[i];trap.life-=dt;trap.clock-=dt;
+      if(trap.clock<=0){
+        trap.clock=.72;
+        for(const e of this.enemies){
+          if(e.hp>0&&Math.hypot(e.x-trap.x,e.y-trap.y)<trap.r+e.r){
+            e.hp-=trap.damage;
+            if(e.hp<=0)Enemies.kill(e);
+          }
+        }
+      }
+      if(trap.life<=0)this.traps.splice(i,1);
     }
   },
   updateEnemyShots(dt){
@@ -124,7 +146,8 @@ const Game = {
   },
   damagePlayer(n){
     if(this.invuln>0)return;
-    this.player.hp=Math.max(0,this.player.hp-n);
+    const reducedDamage=Math.max(1,n*(1-(this.player.armor||0)));
+    this.player.hp=Math.max(0,this.player.hp-reducedDamage);
     this.invuln=.55;
 
     // 비현실적인 붉은 픽셀 파티클이 캐릭터 주변으로 튀어나오는 피격 효과
@@ -266,10 +289,22 @@ const Game = {
       c.fillStyle='#287dc2';
       c.fillRect(x+2,y+1,3,2);
     }
+    // 가시 덫: 잔디 위에 설치된 어두운 흙판과 초록 가시
+    for(const trap of this.traps){
+      const s=this.worldToScreen(trap.x,trap.y);
+      c.fillStyle='#79543a';c.fillRect(Math.round(s.x-15),Math.round(s.y-10),30,20);
+      c.fillStyle='#315e3b';
+      for(let j=-2;j<=2;j++){
+        c.fillRect(Math.round(s.x+j*7-2),Math.round(s.y-13),4,9);
+        c.fillRect(Math.round(s.x+j*7-2),Math.round(s.y+5),4,8);
+      }
+      c.fillStyle='#8bd66b';c.fillRect(Math.round(s.x-2),Math.round(s.y-13),3,4);
+    }
     for(const b of this.projectiles){
-      const s=this.worldToScreen(b.x,b.y);c.fillStyle='#ffe28a';
-      c.fillRect(Math.round(s.x-b.r),Math.round(s.y-b.r),b.r*2,b.r*2);
-      c.fillStyle='#fff5c8';c.fillRect(Math.round(s.x-1),Math.round(s.y-1),3,3);
+      const s=this.worldToScreen(b.x,b.y),size=b.size||b.r*2;
+      c.fillStyle=b.color||'#ffe28a';
+      c.fillRect(Math.round(s.x-size/2),Math.round(s.y-size/2),size,size);
+      c.fillStyle='#fff5d5';c.fillRect(Math.round(s.x-1),Math.round(s.y-1),2,2);
     }
     // 포자 버섯이 발사한 보라색 픽셀 포자
     for(const shot of this.enemyShots){
@@ -283,10 +318,22 @@ const Game = {
       this.drawEnemySprite(e,s.x,s.y);
     }
     const ps=this.worldToScreen(p.x,p.y),px=Math.round(ps.x),py=Math.round(ps.y);
-    // 피격 무적 시간에도 플레이어 본체 색상은 흰색으로 바뀌지 않는다.
-    c.fillStyle='#8ea8ff';
-    c.fillRect(px-p.r,py-p.r,p.r*2,p.r*2);
-    c.fillStyle='#eaf0ff';c.fillRect(px+2,py-5,4,4);
+    // 회전 잎날: 플레이어 주위를 도는 초록색 픽셀 칼날
+    for(const leaf of Skills.leafPositions()){
+      const ls=this.worldToScreen(leaf.x,leaf.y),lx=Math.round(ls.x),ly=Math.round(ls.y);
+      c.fillStyle='#28613e';c.fillRect(lx-4,ly-7,8,14);
+      c.fillStyle='#68c95c';c.fillRect(lx-3,ly-5,6,10);
+      c.fillStyle='#b4f28a';c.fillRect(lx-1,ly-4,2,5);
+    }
+    // 작은 정령 동료
+    for(const spirit of Skills.spiritPositions()){
+      const ss=this.worldToScreen(spirit.x,spirit.y),sx=Math.round(ss.x),sy=Math.round(ss.y);
+      c.fillStyle='#287f91';c.fillRect(sx-6,sy-4,12,9);
+      c.fillStyle='#70dce0';c.fillRect(sx-4,sy-7,8,10);
+      c.fillStyle='#e9ffff';c.fillRect(sx-2,sy-3,2,2);c.fillRect(sx+2,sy-3,2,2);
+    }
+    // 캐릭터 A: 잎 후드와 탐험가 복장의 픽셀 스프라이트
+    Characters.draw(c,px,py,p,this.elapsed);
 
     // 붉은 픽셀 파티클은 월드 좌표로 이동해 카메라와 함께 자연스럽게 보인다.
     for(const particle of this.particles){
