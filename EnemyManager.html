@@ -1,13 +1,19 @@
 <script>
 const Enemies = {
   spawn(){
-    const side=Math.floor(Math.random()*4);let x=0,y=0;
-    if(side===0){x=Math.random()*Game.width;y=-20;}
-    if(side===1){x=Game.width+20;y=Math.random()*Game.height;}
-    if(side===2){x=Math.random()*Game.width;y=Game.height+20;}
-    if(side===3){x=-20;y=Math.random()*Game.height;}
+    const p=Game.player;
+    const angle=Math.random()*Math.PI*2;
+    const distance=430+Math.random()*170;
+    let x=p.x+Math.cos(angle)*distance;
+    let y=p.y+Math.sin(angle)*distance;
+    x=Math.max(20,Math.min(Game.worldWidth-20,x));
+    y=Math.max(20,Math.min(Game.worldHeight-20,y));
     const tough=Game.elapsed>75&&Math.random()<.22;
-    Game.enemies.push({x,y,r:tough?16:11,hp:tough?3:1,speed:tough?48:65+Math.min(35,Game.elapsed*.25),damage:tough?18:10,color:tough?'#d77bff':'#f07883',dead:false});
+    Game.enemies.push({
+      x,y,r:tough?16:11,hp:tough?3:1,
+      speed:tough?48:65+Math.min(35,Game.elapsed*.25),
+      damage:tough?18:10,color:tough?'#d77bff':'#f07883',dead:false
+    });
   },
   update(dt){
     const p=Game.player;
