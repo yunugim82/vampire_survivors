@@ -1,0 +1,26 @@
+<script>
+const Skills = {
+  update(dt){
+    Game.attackClock+=dt;
+    if(Game.attackClock<Game.player.fireRate)return;
+    Game.attackClock=0;
+    let target=null,best=Game.player.range;
+    for(const e of Game.enemies){const d=Math.hypot(e.x-Game.player.x,e.y-Game.player.y);if(d<best){best=d;target=e;}}
+    if(!target)return;
+    const dx=target.x-Game.player.x,dy=target.y-Game.player.y,d=Math.hypot(dx,dy)||1;
+    Game.projectiles.push({x:Game.player.x,y:Game.player.y,vx:dx/d*390,vy:dy/d*390,r:5,damage:Game.player.damage,life:1.1});
+  },
+  upgrades:[
+    {id:'power',name:'공격력 강화',desc:'공격 피해량이 1 증가합니다.',apply(){Game.player.damage+=1;}},
+    {id:'speed',name:'이동 속도 강화',desc:'이동 속도가 15% 증가합니다.',apply(){Game.player.speed*=1.15;}},
+    {id:'rate',name:'공격 속도 강화',desc:'공격 간격이 짧아집니다.',apply(){Game.player.fireRate=Math.max(.35,Game.player.fireRate*.82);}},
+    {id:'health',name:'최대 체력 증가',desc:'최대 체력과 현재 체력이 25 증가합니다.',apply(){Game.player.maxHp+=25;Game.player.hp=Math.min(Game.player.maxHp,Game.player.hp+25);}},
+    {id:'range',name:'탐지 범위 증가',desc:'자동 공격의 적 탐지 범위가 증가합니다.',apply(){Game.player.range+=45;}}
+  ],
+  choose(){
+    const pool=[...this.upgrades],out=[];
+    while(out.length<3&&pool.length){out.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);}
+    return out;
+  }
+};
+</script>

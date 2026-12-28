@@ -1,0 +1,80 @@
+<script>
+const Game = {
+  canvas:null, ctx:null, width:960, height:600, running:false, paused:false,
+  lastTime:0, elapsed:0, kills:0, level:1, xp:0, xpNeed:5,
+  player:null, enemies:[], gems:[], projectiles:[], particles:[],
+  keys:{}, spawnClock:0, attackClock:0, invuln:0,
+  init(){
+    this.canvas=document.getElementById('gameCanvas'); this.ctx=this.canvas.getContext('2d');
+    this.width=this.canvas.width; this.height=this.canvas.height;
+    this.bindInput();
+    this.reset();
+  },
+  reset(){
+    this.elapsed=0;this.kills=0;this.level=1;this.xp=0;this.xpNeed=5;
+    this.enemies=[];this.gems=[];this.projectiles=[];this.particles=[];
+    this.spawnClock=0;this.attackClock=0;this.invuln=0;this.paused=false;
+    this.player={x:this.width/2,y:this.height/2,r:13,hp:100,maxHp:100,speed:190,damage:1,range:260,fireRate:1.15};
+    UI.update();
+    this.draw();
+  },
+  bindInput(){
+    window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();this.keys[k]=true;});
+    window.addEventListener('keyup',e=>{this.keys[e.key.toLowerCase()]=false;});
+  },
+  start(){this.reset();this.running=true;this.lastTime=performance.now();UI.show('startScreen',false);UI.show('gameOverScreen',false);requestAnimationFrame(t=>this.loop(t));},
+  loop(t){
+    if(!this.running)return;
+    const dt=Math.min((t-this.lastTime)/1000,0.035);this.lastTime=t;
+    if(!this.paused){this.update(dt);this.draw();}
+    if(this.running)requestAnimationFrame(t2=>this.loop(t2));
+  },
+  update(dt){
+    this.elapsed+=dt;this.invuln=Math.max(0,this.invuln-dt);
+    this.updatePlayer(dt);Enemies.update(dt);Skills.update(dt);this.updateProjectiles(dt);this.updateGems();
+    this.spawnClock+=dt;
+    const spawnInterval=Math.max(.24,1.05-this.elapsed*.006);
+    if(this.spawnClock>=spawnInterval){this.spawnClock=0;Enemies.spawn();}
+    UI.update();
+    if(this.player.hp<=0)this.end();
+  },
+  updatePlayer(dt){
+    const p=this.player;let dx=0,dy=0;
+    if(this.keys.w||this.keys.arrowup)dy--;if(this.keys.s||this.keys.arrowdown)dy++;
+    if(this.keys.a||this.keys.arrowleft)dx--;if(this.keys.d||this.keys.arrowright)dx++;
+    const len=Math.hypot(dx,dy)||1;p.x+=dx/len*p.speed*dt;p.y+=dy/len*p.speed*dt;
+    p.x=Math.max(p.r,Math.min(this.width-p.r,p.x));p.y=Math.max(p.r,Math.min(this.height-p.r,p.y));
+  },
+  updateProjectiles(dt){
+    for(let i=this.projectiles.length-1;i>=0;i--){
+      const b=this.projectiles[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
+      let hit=false;
+      for(const e of this.enemies){if(e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<e.r+b.r){e.hp-=b.damage;hit=true;if(e.hp<=0)Enemies.kill(e);break;}}
+      if(hit||b.life<=0)this.projectiles.splice(i,1);
+    }
+  },
+  updateGems(){
+    const p=this.player;
+    for(let i=this.gems.length-1;i>=0;i--){
+      const g=this.gems[i],d=Math.hypot(p.x-g.x,p.y-g.y);
+      if(d<115){const a=Math.atan2(p.y-g.y,p.x-g.x);g.x+=Math.cos(a)*260/60;g.y+=Math.sin(a)*260/60;}
+      if(d<p.r+g.r+5){this.gems.splice(i,1);this.gainXP(1);}
+    }
+  },
+  gainXP(n){this.xp+=n;if(this.xp>=this.xpNeed){this.xp-=this.xpNeed;this.level++;this.xpNeed=Math.ceil(this.xpNeed*1.35+1);this.paused=true;UI.levelUp();}},
+  damagePlayer(n){if(this.invuln>0)return;this.player.hp-=n;this.invuln=.65;},
+  end(){this.running=false;UI.gameOver();},
+  draw(){
+    const c=this.ctx;c.clearRect(0,0,this.width,this.height);
+    c.fillStyle='#101a2b';c.fillRect(0,0,this.width,this.height);
+    c.strokeStyle='#1c2a40';c.lineWidth=1;
+    for(let x=0;x<this.width;x+=40){c.beginPath();c.moveTo(x,0);c.lineTo(x,this.height);c.stroke();}
+    for(let y=0;y<this.height;y+=40){c.beginPath();c.moveTo(0,y);c.lineTo(this.width,y);c.stroke();}
+    for(const g of this.gems){c.fillStyle='#72c7ff';c.beginPath();c.arc(g.x,g.y,g.r,0,Math.PI*2);c.fill();}
+    for(const b of this.projectiles){c.fillStyle='#ffe28a';c.beginPath();c.arc(b.x,b.y,b.r,0,Math.PI*2);c.fill();}
+    for(const e of this.enemies){c.fillStyle=e.color;c.beginPath();c.arc(e.x,e.y,e.r,0,Math.PI*2);c.fill();c.strokeStyle='#ffffff35';c.stroke();}
+    const p=this.player;c.fillStyle=this.invuln>0?'#ffffff':'#8ea8ff';c.beginPath();c.arc(p.x,p.y,p.r,0,Math.PI*2);c.fill();
+    c.fillStyle='#dce6ff';c.beginPath();c.arc(p.x+3,p.y-3,3,0,Math.PI*2);c.fill();
+  }
+};
+</script>

@@ -1,0 +1,26 @@
+<script>
+const Enemies = {
+  spawn(){
+    const side=Math.floor(Math.random()*4);let x=0,y=0;
+    if(side===0){x=Math.random()*Game.width;y=-20;}
+    if(side===1){x=Game.width+20;y=Math.random()*Game.height;}
+    if(side===2){x=Math.random()*Game.width;y=Game.height+20;}
+    if(side===3){x=-20;y=Math.random()*Game.height;}
+    const tough=Game.elapsed>75&&Math.random()<.22;
+    Game.enemies.push({x,y,r:tough?16:11,hp:tough?3:1,speed:tough?48:65+Math.min(35,Game.elapsed*.25),damage:tough?18:10,color:tough?'#d77bff':'#f07883',dead:false});
+  },
+  update(dt){
+    const p=Game.player;
+    for(const e of Game.enemies){
+      const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;
+      e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt;
+      if(d<p.r+e.r)Game.damagePlayer(e.damage*dt);
+    }
+    Game.enemies=Game.enemies.filter(e=>e.hp>0);
+  },
+  kill(e){
+    if(e.dead)return;e.dead=true;Game.kills++;
+    Game.gems.push({x:e.x,y:e.y,r:5});
+  }
+};
+</script>

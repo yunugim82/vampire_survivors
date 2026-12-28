@@ -1,0 +1,7 @@
+<script>
+window.addEventListener('load',()=>{
+  Game.init();
+  document.getElementById('startButton').addEventListener('click',()=>Game.start());
+  document.getElementById('restartButton').addEventListener('click',()=>{UI.show('gameOverScreen',false);Game.start();});
+});
+</script>

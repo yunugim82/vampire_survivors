@@ -1,0 +1,27 @@
+<script>
+const UI = {
+  show(id,on){document.getElementById(id).classList.toggle('hidden',!on);},
+  update(){
+    const fmt=n=>{const m=Math.floor(n/60),s=Math.floor(n%60);return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');};
+    document.getElementById('timer').textContent=fmt(Game.elapsed);
+    document.getElementById('killCount').textContent=Game.kills;
+    document.getElementById('level').textContent=Game.level;
+    document.getElementById('hpBar').style.width=Math.max(0,Game.player.hp/Game.player.maxHp*100)+'%';
+    document.getElementById('xpBar').style.width=Game.xp/Game.xpNeed*100+'%';
+  },
+  levelUp(){
+    const box=document.getElementById('upgradeChoices');box.innerHTML='';
+    Skills.choose().forEach(skill=>{
+      const b=document.createElement('button');b.className='choice';
+      b.innerHTML='<strong>'+skill.name+'</strong><span>'+skill.desc+'</span>';
+      b.addEventListener('click',()=>{skill.apply();this.show('levelUpScreen',false);Game.paused=false;Game.lastTime=performance.now();});
+      box.appendChild(b);
+    });
+    this.show('levelUpScreen',true);
+  },
+  gameOver(){
+    document.getElementById('resultText').textContent='생존 시간 '+document.getElementById('timer').textContent+' · 처치 '+Game.kills+'마리 · 레벨 '+Game.level;
+    this.show('gameOverScreen',true);
+  }
+};
+</script>
