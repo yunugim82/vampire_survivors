@@ -3,8 +3,8 @@ const Game = {
   canvas:null, ctx:null, width:960, height:600, running:false, paused:false,
   worldWidth:10000, worldHeight:7500, camera:{x:0,y:0},
   lastTime:0, elapsed:0, kills:0, level:1, xp:0, xpNeed:5,
-  player:null, enemies:[], gems:[], projectiles:[], enemyShots:[], particles:[], traps:[], projectileSerial:1,
-  keys:{}, spawnClock:0, attackClock:0, invuln:0, flowerClock:0, windClock:0, spiritClock:0, trapClock:0,
+  player:null, enemies:[], gems:[], projectiles:[], enemyShots:[], particles:[], damageTexts:[], areaEffects:[], traps:[], projectileSerial:1,
+  keys:{}, spawnClock:0, attackClock:0, invuln:0, flowerClock:0, windClock:0, burstClock:0, spiritClock:0, trapClock:0,
   init(){
     this.canvas=document.getElementById('gameCanvas');
     this.ctx=this.canvas.getContext('2d');
@@ -13,8 +13,8 @@ const Game = {
   },
   reset(){
     this.elapsed=0;this.kills=0;this.level=1;this.xp=0;this.xpNeed=5;
-    this.enemies=[];this.gems=[];this.projectiles=[];this.enemyShots=[];this.particles=[];this.traps=[];
-    this.spawnClock=0;this.attackClock=0;this.invuln=0;this.flowerClock=0;this.windClock=0;this.spiritClock=0;this.trapClock=0;this.projectileSerial=1;this.paused=false;
+    this.enemies=[];this.gems=[];this.projectiles=[];this.enemyShots=[];this.particles=[];this.damageTexts=[];this.areaEffects=[];this.traps=[];
+    this.spawnClock=0;this.attackClock=0;this.invuln=0;this.flowerClock=0;this.windClock=0;this.burstClock=0;this.spiritClock=0;this.trapClock=0;this.projectileSerial=1;this.paused=false;
     this.player=Characters.create('A');
     this.keys={};this.updateCamera();UI.update();this.draw();
   },
@@ -41,7 +41,7 @@ const Game = {
   update(dt){
     this.elapsed+=dt;this.invuln=Math.max(0,this.invuln-dt);
     this.updatePlayer(dt);this.updateCamera();
-    Enemies.update(dt);Skills.update(dt);this.updateProjectiles(dt);this.updateEnemyShots(dt);this.updateTraps(dt);this.updateGems(dt);this.updateParticles(dt);
+    Enemies.update(dt);Skills.update(dt);this.updateProjectiles(dt);this.updateEnemyShots(dt);this.updateTraps(dt);this.updateGems(dt);this.updateParticles(dt);this.updateDamageTexts(dt);
     // 생존 시간이 길어질수록 생성 간격이 짧아지고, 후반에는 한 번에 여러 적이 등장한다.
     this.spawnClock+=dt;
     const spawnInterval=Enemies.getSpawnInterval(this.elapsed);
@@ -79,9 +79,12 @@ const Game = {
         if(Math.hypot(e.x-b.x,e.y-b.y)<e.r+b.r){
           if(!b.hitIds)b.hitIds=[];
           b.hitIds.push(e);
-          e.hp-=b.damage;
-          if(b.kind==='seed')Skills.onHit(e,b);
-          if(e.hp<=0)Enemies.kill(e);
+          if(b.kind==='burst'){
+            this.explodeAt(b.x,b.y,b.blastRadius||90,b.damage);
+            remove=true;break;
+          }
+          this.damageEnemy(e,b.damage,b.x-b.vx*0.025,b.y-b.vy*0.025,1);
+          if(b.kind==='seed'&&e.hp>0)Skills.onHit(e,b);
           if(b.pierce>0){b.pierce--;}
           else{remove=true;break;}
         }
@@ -120,42 +123,77 @@ const Game = {
   updateGems(dt){
     const p=this.player;
     const magnetLevel=Skills.level('magnet');
-    const collectRadius=p.r+5+12;
-    const magnetRadius=collectRadius+magnetLevel*75;
     for(let i=this.gems.length-1;i>=0;i--){
       const g=this.gems[i];
       const dx=p.x-g.x,dy=p.y-g.y,d=Math.hypot(dx,dy)||0.001;
-
-      // 기본 획득 반경을 이전보다 넓혔다. 자석 능력이 있으면 더 먼 구슬을 끌어당긴다.
-      if(d<=collectRadius){
-        this.gems.splice(i,1);
-        this.gainXP(1);
-        continue;
+      const collectRadius=p.r+g.r+18;
+      if(d<=collectRadius+2){
+        this.gems.splice(i,1);this.gainXP(1);continue;
       }
-
-      if(magnetLevel>0&&d<=magnetRadius){
-        const pullSpeed=260+magnetLevel*95;
-        const step=Math.min(d-collectRadius,pullSpeed*dt);
-        g.x+=dx/d*step;
-        g.y+=dy/d*step;
+      // 자석은 구슬을 획득 경계 직전에서 멈추게 하지 않고 플레이어까지 끌어온다.
+      if(magnetLevel>0&&d<=collectRadius+magnetLevel*75){
+        const pullSpeed=320+magnetLevel*100,moveDistance=pullSpeed*dt;
+        if(d<=collectRadius+moveDistance+2){
+          this.gems.splice(i,1);this.gainXP(1);continue;
+        }
+        g.x+=dx/d*moveDistance;g.y+=dy/d*moveDistance;
       }
     }
   },
   updateParticles(dt){
     for(const particle of this.particles){
-      particle.x+=particle.vx*dt;
-      particle.y+=particle.vy*dt;
-      particle.vx*=Math.pow(0.16,dt);
-      particle.vy*=Math.pow(0.16,dt);
-      particle.life-=dt;
+      particle.x+=particle.vx*dt;particle.y+=particle.vy*dt;
+      particle.vx*=Math.pow(0.16,dt);particle.vy*=Math.pow(0.16,dt);particle.life-=dt;
     }
     this.particles=this.particles.filter(particle=>particle.life>0);
+    for(const effect of this.areaEffects)effect.life-=dt;
+    this.areaEffects=this.areaEffects.filter(effect=>effect.life>0);
+  },
+  updateDamageTexts(dt){
+    for(const t of this.damageTexts){t.x+=t.vx*dt;t.y+=t.vy*dt;t.vy-=12*dt;t.life-=dt;}
+    this.damageTexts=this.damageTexts.filter(t=>t.life>0);
+  },
+  damageEnemy(enemy,amount,sourceX,sourceY,knockbackScale=1){
+    if(!enemy||enemy.hp<=0||enemy.dead)return;
+    const damage=Math.max(0,Number(amount)||0);if(!damage)return;
+    enemy.hp-=damage;
+    this.damageTexts.push({
+      x:enemy.x+(Math.random()-.5)*8,y:enemy.y-enemy.r-8,
+      vx:(Math.random()-.5)*18,vy:-42-Math.random()*16,
+      value:Number.isInteger(damage)?String(damage):damage.toFixed(1),
+      life:.72,maxLife:.72
+    });
+    let dx=enemy.x-(sourceX===undefined?this.player.x:sourceX);
+    let dy=enemy.y-(sourceY===undefined?this.player.y:sourceY);
+    let distance=Math.hypot(dx,dy);
+    if(distance<.001){dx=enemy.x-this.player.x;dy=enemy.y-this.player.y;distance=Math.hypot(dx,dy)||1;}
+    const resistance=enemy.knockbackResist===undefined?1:enemy.knockbackResist;
+    const impulse=155*knockbackScale*resistance;
+    enemy.knockbackX=(enemy.knockbackX||0)+dx/distance*impulse;
+    enemy.knockbackY=(enemy.knockbackY||0)+dy/distance*impulse;
+    if(enemy.hp<=0)Enemies.kill(enemy);
+  },
+  explodeAt(x,y,radius,damage){
+    this.areaEffects.push({x,y,radius,life:.24,maxLife:.24});
+    const colors=['#fff0a0','#ffbd61','#f58d51','#fff7d5'];
+    for(let i=0;i<26;i++){
+      const a=Math.PI*2*i/26,speed=55+Math.random()*145;
+      this.particles.push({
+        x:x+Math.cos(a)*8,y:y+Math.sin(a)*8,
+        vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
+        size:3+Math.floor(Math.random()*4),color:colors[i%colors.length],
+        life:.28+Math.random()*.22,maxLife:.5
+      });
+    }
+    for(const e of this.enemies){
+      if(e.hp>0&&Math.hypot(e.x-x,e.y-y)<=radius+e.r)this.damageEnemy(e,damage,x,y,.9);
+    }
   },
   gainXP(n){
     this.xp+=n;
     if(this.xp>=this.xpNeed){
       this.xp-=this.xpNeed;this.level++;
-      this.xpNeed=Math.ceil(this.xpNeed*1.35+1);
+      this.xpNeed=Math.ceil(this.xpNeed*1.2+1);
       this.paused=true;UI.levelUp();
     }
   },
@@ -304,22 +342,31 @@ const Game = {
       c.fillStyle='#287dc2';
       c.fillRect(x+2,y+1,3,2);
     }
-    // 가시 덫: 잔디 위에 설치된 어두운 흙판과 초록 가시
-    for(const trap of this.traps){
-      const s=this.worldToScreen(trap.x,trap.y);
-      c.fillStyle='#79543a';c.fillRect(Math.round(s.x-15),Math.round(s.y-10),30,20);
-      c.fillStyle='#315e3b';
-      for(let j=-2;j<=2;j++){
-        c.fillRect(Math.round(s.x+j*7-2),Math.round(s.y-13),4,9);
-        c.fillRect(Math.round(s.x+j*7-2),Math.round(s.y+5),4,8);
-      }
-      c.fillStyle='#8bd66b';c.fillRect(Math.round(s.x-2),Math.round(s.y-13),3,4);
-    }
     for(const b of this.projectiles){
       const s=this.worldToScreen(b.x,b.y),size=b.size||b.r*2;
-      c.fillStyle=b.color||'#ffe28a';
-      c.fillRect(Math.round(s.x-size/2),Math.round(s.y-size/2),size,size);
-      c.fillStyle='#fff5d5';c.fillRect(Math.round(s.x-1),Math.round(s.y-1),2,2);
+      if(b.kind==='wind'){
+        // 바람 칼날: 진행 방향을 향하는 초승달 모양의 픽셀 블레이드
+        c.save();c.translate(Math.round(s.x),Math.round(s.y));c.rotate(Math.atan2(b.vy,b.vx));
+        c.fillStyle='#367f9b';c.fillRect(-13,-3,22,7);
+        c.fillStyle='#65c9dd';c.fillRect(-9,-6,16,4);c.fillRect(-4,3,14,3);
+        c.fillStyle='#a5e9f5';c.fillRect(-5,-4,16,4);c.fillRect(2,0,11,3);
+        c.fillStyle='#eaffff';c.fillRect(-1,-3,8,2);
+        c.fillStyle='#2e91ad';c.fillRect(8,-1,7,3);c.restore();
+      }else if(b.kind==='burst'){
+        c.fillStyle='#98502f';c.fillRect(Math.round(s.x-size/2),Math.round(s.y-size/2),size,size);
+        c.fillStyle='#ff9e45';c.fillRect(Math.round(s.x-size/2+3),Math.round(s.y-size/2+3),size-6,size-6);
+        c.fillStyle='#fff0a0';c.fillRect(Math.round(s.x-3),Math.round(s.y-3),6,6);
+        c.fillStyle='#fff9df';c.fillRect(Math.round(s.x-1),Math.round(s.y-5),3,3);
+      }else{
+        c.fillStyle=b.color||'#ffe28a';c.fillRect(Math.round(s.x-size/2),Math.round(s.y-size/2),size,size);
+        c.fillStyle='#fff5d5';c.fillRect(Math.round(s.x-1),Math.round(s.y-1),2,2);
+      }
+    }
+    for(const effect of this.areaEffects){
+      const s=this.worldToScreen(effect.x,effect.y),progress=1-effect.life/effect.maxLife;
+      c.globalAlpha=Math.max(0,effect.life/effect.maxLife)*.28;
+      c.fillStyle='#ffd17a';c.beginPath();c.arc(s.x,s.y,effect.radius*progress,0,Math.PI*2);c.fill();
+      c.globalAlpha=1;
     }
     // 포자 버섯이 발사한 보라색 픽셀 포자
     for(const shot of this.enemyShots){
@@ -332,6 +379,14 @@ const Game = {
       if(s.x<-45||s.y<-45||s.x>this.width+45||s.y>this.height+45)continue;
       this.drawEnemySprite(e,s.x,s.y);
     }
+    // 적 위에 빨간 피해 숫자가 떠오른 뒤 천천히 사라진다.
+    c.save();c.font='bold 14px "Courier New", monospace';c.textAlign='center';c.textBaseline='middle';
+    for(const t of this.damageTexts){
+      const s=this.worldToScreen(t.x,t.y);c.globalAlpha=Math.max(0,Math.min(1,t.life/t.maxLife));
+      c.lineWidth=3;c.strokeStyle='#511c2a';c.fillStyle='#ff354d';
+      c.strokeText(t.value,s.x,s.y);c.fillText(t.value,s.x,s.y);
+    }
+    c.restore();c.globalAlpha=1;
     const ps=this.worldToScreen(p.x,p.y),px=Math.round(ps.x),py=Math.round(ps.y);
     // 회전 잎날: 플레이어 주위를 도는 초록색 픽셀 칼날
     for(const leaf of Skills.leafPositions()){
@@ -339,13 +394,6 @@ const Game = {
       c.fillStyle='#28613e';c.fillRect(lx-4,ly-7,8,14);
       c.fillStyle='#68c95c';c.fillRect(lx-3,ly-5,6,10);
       c.fillStyle='#b4f28a';c.fillRect(lx-1,ly-4,2,5);
-    }
-    // 작은 정령 동료
-    for(const spirit of Skills.spiritPositions()){
-      const ss=this.worldToScreen(spirit.x,spirit.y),sx=Math.round(ss.x),sy=Math.round(ss.y);
-      c.fillStyle='#287f91';c.fillRect(sx-6,sy-4,12,9);
-      c.fillStyle='#70dce0';c.fillRect(sx-4,sy-7,8,10);
-      c.fillStyle='#e9ffff';c.fillRect(sx-2,sy-3,2,2);c.fillRect(sx+2,sy-3,2,2);
     }
     // 캐릭터 A: 잎 후드와 탐험가 복장의 픽셀 스프라이트
     Characters.draw(c,px,py,p,this.elapsed);
