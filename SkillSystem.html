@@ -306,6 +306,7 @@ const Skills = {
           if(targetPool.length===0&&enemyTargets.length)targetPool.push(...enemyTargets);
           const targetIndex=targetPool.length?Math.floor(Math.random()*targetPool.length):-1;
           const baseTarget=targetIndex>=0?targetPool.splice(targetIndex,1)[0]:null;
+          if(!baseTarget)break;
           let targetX=p.x,targetY=p.y,spotFound=false;
           // 가까운 적을 기준으로 45~120px 정도 흩어져 착지시키되, 불 장판은 서로 떨어뜨린다.
           for(let attempt=0;attempt<18;attempt++){
