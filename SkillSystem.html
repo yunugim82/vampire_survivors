@@ -125,7 +125,7 @@ const Skills = {
     const lv=this.level('leaf');
     if(!lv)return [];
     const count=Math.min(6,1+lv);
-    const radius=64+lv*5;
+    const radius=110+lv*15;
     return Array.from({length:count},(_,i)=>{
       const a=Game.elapsed*2.5+i*Math.PI*2/count;
       return {x:Game.player.x+Math.cos(a)*radius,y:Game.player.y+Math.sin(a)*radius,angle:a};
