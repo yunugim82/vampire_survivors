@@ -26,7 +26,7 @@ const Characters = {
       characterName: def.name,
       x: Game.worldWidth / 2,
       y: Game.worldHeight / 2,
-      r: 13,
+      r: 16,
       hp: def.base.hp,
       maxHp: def.base.maxHp,
       speed: def.base.speed,
@@ -42,10 +42,12 @@ const Characters = {
   },
   draw(c, x, y, player, time) {
     const bob = Math.round(Math.sin(time * 9) * 1.2);
-    const py = y + bob;
+    c.save();
+    c.translate(x, y + bob);
+    c.scale(1.4, 1.4);
     const px = (dx, dy, w, h, color) => {
       c.fillStyle = color;
-      c.fillRect(Math.round(x + dx), Math.round(py + dy), w, h);
+      c.fillRect(Math.round(dx), Math.round(dy), w, h);
     };
 
     // 발밑 그림자
@@ -90,6 +92,7 @@ const Characters = {
     // 옆의 작은 잎 장식
     px(-13, -5, 3, 5, '#3b8e4b');
     px(-15, -8, 4, 3, '#72c85a');
+    c.restore();
   }
 };
 </script>
