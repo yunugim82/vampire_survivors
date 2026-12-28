@@ -1,51 +1,42 @@
 <!DOCTYPE html>
 <html>
-<head>
-  <base target="_top">
-  <?!= include('Styles'); ?>
-</head>
+<head><base target="_top"><?!= include('Styles'); ?></head>
 <body>
   <main id="app">
     <header class="topbar">
-      <div>
-        <div class="eyebrow">2D SURVIVAL PROTOTYPE</div>
-        <h1>Survivor</h1>
-      </div>
+      <div class="brand"><div class="eyebrow">2D SURVIVAL PROTOTYPE</div><h1>★ SURVIVOR ★</h1></div>
       <div class="top-stats">
         <div><span>생존 시간</span><strong id="timer">00:00</strong></div>
         <div><span>처치</span><strong id="killCount">0</strong></div>
         <div><span>레벨</span><strong id="level">1</strong></div>
       </div>
     </header>
-
     <section class="game-shell">
-      <canvas id="gameCanvas" width="960" height="600"></canvas>
-      <div class="hud">
-        <div class="hp-wrap"><span>HP</span><div class="bar"><i id="hpBar"></i></div></div>
-        <div class="xp-wrap"><span>EXP</span><div class="bar xp"><i id="xpBar"></i></div></div>
+      <div class="xp-topbar">
+        <span class="xp-label">EXP</span>
+        <div class="xp-track"><i id="xpBar"></i></div>
+        <span class="xp-value" id="xpText">0 / 5</span>
       </div>
-
+      <canvas id="gameCanvas" width="960" height="600"></canvas>
       <section id="startScreen" class="overlay">
         <div class="panel">
-          <div class="eyebrow">SURVIVE THE NIGHT</div>
+          <div class="eyebrow">✦ SURVIVE THE NIGHT ✦</div>
           <h2>생존을 시작할 준비가 됐어?</h2>
           <p>이동하며 적을 피하고, 자동 공격으로 적을 처치해 경험치를 모아봐.</p>
           <button id="startButton">게임 시작</button>
           <small>이동: WASD 또는 방향키</small>
         </div>
       </section>
-
       <section id="levelUpScreen" class="overlay hidden">
         <div class="panel level-panel">
-          <div class="eyebrow">LEVEL UP</div>
+          <div class="eyebrow">✦ LEVEL UP ✦</div>
           <h2>강화 능력을 선택해</h2>
           <div id="upgradeChoices" class="choices"></div>
         </div>
       </section>
-
       <section id="gameOverScreen" class="overlay hidden">
         <div class="panel">
-          <div class="eyebrow">RUN COMPLETE</div>
+          <div class="eyebrow">✦ RUN COMPLETE ✦</div>
           <h2>생존 종료</h2>
           <p id="resultText"></p>
           <button id="restartButton">다시 도전</button>
@@ -54,12 +45,6 @@
     </section>
     <footer>프로토타입 · 공격과 경험치 획득은 자동으로 진행돼.</footer>
   </main>
-
-  <?!= include('GameCore'); ?>
-  <?!= include('Player'); ?>
-  <?!= include('EnemyManager'); ?>
-  <?!= include('SkillSystem'); ?>
-  <?!= include('UIManager'); ?>
-  <?!= include('Main'); ?>
-</body>
-</html>
+  <?!= include('GameCore'); ?><?!= include('Player'); ?><?!= include('EnemyManager'); ?>
+  <?!= include('SkillSystem'); ?><?!= include('UIManager'); ?><?!= include('Main'); ?>
+</body></html>
