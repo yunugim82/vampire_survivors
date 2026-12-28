@@ -3,19 +3,22 @@
 <head><base target="_top"><?!= include('Styles'); ?></head>
 <body>
   <main id="app">
-    <header class="topbar">
-      <div class="brand"><div class="eyebrow">2D SURVIVAL PROTOTYPE</div><h1>★ SURVIVOR ★</h1></div>
-      <div class="top-stats">
-        <div><span>생존 시간</span><strong id="timer">00:00</strong></div>
-        <div><span>처치</span><strong id="killCount">0</strong></div>
-        <div><span>레벨</span><strong id="level">1</strong></div>
-      </div>
-    </header>
     <section class="game-shell">
+      <canvas id="gameCanvas" width="960" height="600"></canvas>
+
       <div class="exp-topbar" aria-label="Experience progress">
         <div class="exp-track"><i id="topExpBar"></i></div>
       </div>
-      <canvas id="gameCanvas" width="960" height="600"></canvas>
+
+      <header class="game-hud">
+        <div class="game-mark">★ SURVIVOR ★</div>
+        <div class="top-stats">
+          <div><span>생존 시간</span><strong id="timer">00:00</strong></div>
+          <div><span>처치</span><strong id="killCount">0</strong></div>
+          <div><span>레벨</span><strong id="level">1</strong></div>
+        </div>
+      </header>
+
       <section id="startScreen" class="overlay">
         <div class="panel">
           <div class="eyebrow">✦ SURVIVE THE NIGHT ✦</div>
@@ -25,6 +28,7 @@
           <small>이동: WASD 또는 방향키</small>
         </div>
       </section>
+
       <section id="levelUpScreen" class="overlay hidden">
         <div class="panel level-panel">
           <div class="eyebrow">✦ LEVEL UP ✦</div>
@@ -32,6 +36,7 @@
           <div id="upgradeChoices" class="choices"></div>
         </div>
       </section>
+
       <section id="gameOverScreen" class="overlay hidden">
         <div class="panel">
           <div class="eyebrow">✦ RUN COMPLETE ✦</div>
@@ -41,7 +46,6 @@
         </div>
       </section>
     </section>
-    <footer>프로토타입 · 공격과 경험치 획득은 자동으로 진행돼.</footer>
   </main>
   <?!= include('GameCore'); ?><?!= include('Player'); ?><?!= include('EnemyManager'); ?>
   <?!= include('SkillSystem'); ?><?!= include('UIManager'); ?><?!= include('Main'); ?>
