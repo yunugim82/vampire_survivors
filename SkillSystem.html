@@ -5,7 +5,10 @@ const Skills = {
     if(Game.attackClock<Game.player.fireRate)return;
     Game.attackClock=0;
     let target=null,best=Game.player.range;
-    for(const e of Game.enemies){const d=Math.hypot(e.x-Game.player.x,e.y-Game.player.y);if(d<best){best=d;target=e;}}
+    for(const e of Game.enemies){
+      const d=Math.hypot(e.x-Game.player.x,e.y-Game.player.y);
+      if(d<best){best=d;target=e;}
+    }
     if(!target)return;
     const dx=target.x-Game.player.x,dy=target.y-Game.player.y,d=Math.hypot(dx,dy)||1;
     Game.projectiles.push({x:Game.player.x,y:Game.player.y,vx:dx/d*390,vy:dy/d*390,r:5,damage:Game.player.damage,life:1.1});
