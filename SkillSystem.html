@@ -31,11 +31,8 @@ const Skills = {
       {id:'wind', name:'바람 칼날', category:'weapon', max:5,
         desc:l=>'주기적으로 관통하는 바람 칼날을 발사합니다. 레벨이 오르면 발사 수와 관통력이 증가합니다.',
         apply:l=>{}},
-      {id:'spirit', name:'작은 정령', category:'weapon', max:5,
-        desc:l=>'플레이어 주변을 따라다니는 정령이 가장 가까운 적을 자동 공격합니다.',
-        apply:l=>{}},
-      {id:'thorn', name:'가시 덫', category:'weapon', max:5,
-        desc:l=>'플레이어 근처에 가시 덫을 설치해 범위 안의 적을 반복 공격합니다.',
+      {id:'burst', name:'폭풍 폭탄', category:'weapon', max:5,
+        desc:l=>'적을 향해 날아가 주변에 폭발 피해를 주는 바람 구체를 발사합니다.',
         apply:l=>{}},
 
       // 공용 능력치 강화
@@ -63,9 +60,6 @@ const Skills = {
       {id:'projectileSpeed', name:'투사체 속도 증가', category:'stat', max:5,
         desc:l=>'새싹 탄환과 투사체의 속도가 15% 증가합니다.',
         apply:l=>{Game.player.projectileSpeed*=1.15;}},
-      {id:'range', name:'공격 범위 증가', category:'stat', max:5,
-        desc:l=>'자동 공격이 적을 탐지하는 범위가 45 증가합니다.',
-        apply:l=>{Game.player.range+=45;}},
       {id:'extra', name:'추가 투사체', category:'stat', max:3,
         desc:l=>'새싹 탄환이 한 발 더 발사됩니다.',
         apply:l=>{Game.player.projectileCount=Math.min(5,Game.player.projectileCount+1);}}
@@ -106,7 +100,7 @@ const Skills = {
     });
   },
   nearestTarget(maxDistance) {
-    let target=null,best=maxDistance||Game.player.range;
+    let target=null,best=maxDistance===undefined?Infinity:maxDistance;
     for(const e of Game.enemies){
       if(e.hp<=0)continue;
       const d=Math.hypot(e.x-Game.player.x,e.y-Game.player.y);
@@ -123,6 +117,7 @@ const Skills = {
       vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
       r:options.r||5,damage:options.damage,
       life:options.life||1.2,pierce:options.pierce||0,
+      blastRadius:options.blastRadius||0,
       hitIds:[],color:options.color||'#ffe28a',size:options.size||5
     });
   },
@@ -130,19 +125,10 @@ const Skills = {
     const lv=this.level('leaf');
     if(!lv)return [];
     const count=Math.min(6,1+lv);
-    const radius=43+lv*3;
+    const radius=64+lv*5;
     return Array.from({length:count},(_,i)=>{
       const a=Game.elapsed*2.5+i*Math.PI*2/count;
       return {x:Game.player.x+Math.cos(a)*radius,y:Game.player.y+Math.sin(a)*radius,angle:a};
-    });
-  },
-  spiritPositions() {
-    const lv=this.level('spirit');
-    if(!lv)return [];
-    const count=Math.min(3,1+Math.floor((lv-1)/2));
-    return Array.from({length:count},(_,i)=>{
-      const a=-Game.elapsed*1.35+i*Math.PI*2/count;
-      return {x:Game.player.x+Math.cos(a)*36,y:Game.player.y+Math.sin(a)*36};
     });
   },
   update(dt) {
@@ -155,7 +141,7 @@ const Skills = {
       p.hp=Math.min(p.maxHp,p.hp+regenPerSecond*dt);
     }
 
-    const target=this.nearestTarget(p.range);
+    const target=this.nearestTarget();
 
     // 기본 고유 무기: 새싹 탄환
     if(target){
@@ -184,9 +170,8 @@ const Skills = {
         e.leafCooldown=Math.max(0,(e.leafCooldown||0)-dt);
         if(e.leafCooldown>0)continue;
         if(leaves.some(l=>Math.hypot(e.x-l.x,e.y-l.y)<e.r+8)){
-          e.hp-=p.damage*(0.55+leafLv*0.12);
+          Game.damageEnemy(e,p.damage*(0.55+leafLv*0.12),p.x,p.y,0.72);
           e.leafCooldown=0.55;
-          if(e.hp<=0)Enemies.kill(e);
         }
       }
     }
@@ -201,8 +186,7 @@ const Skills = {
         const radius=112+flowerLv*9;
         for(const e of Game.enemies){
           if(e.hp>0&&Math.hypot(e.x-p.x,e.y-p.y)<=radius){
-            e.hp-=p.damage*(1.35+flowerLv*0.22);
-            if(e.hp<=0)Enemies.kill(e);
+            Game.damageEnemy(e,p.damage*(1.35+flowerLv*0.22),p.x,p.y,0.85);
           }
         }
         const colors=['#f7a8d0','#ffe38a','#fff5df','#83d879'];
@@ -223,7 +207,7 @@ const Skills = {
     if(windLv){
       Game.windClock+=dt;
       const interval=Math.max(1.25,2.8-(windLv-1)*0.22);
-      const windTarget=this.nearestTarget(Math.max(460,p.range));
+      const windTarget=this.nearestTarget();
       if(windTarget&&Game.windClock>=interval){
         Game.windClock=0;
         const angle=Math.atan2(windTarget.y-p.y,windTarget.x-p.x);
@@ -232,44 +216,31 @@ const Skills = {
           const spread=(i-(count-1)/2)*0.16;
           this.addProjectile(p.x,p.y,angle+spread,{
             kind:'wind',speed:480*(p.projectileSpeed/390),damage:p.damage*(0.72+windLv*0.12),
-            life:1.55,r:7,pierce:1+Math.floor(windLv/2),color:'#a5e9f5',size:8
+            life:1.7,r:10,pierce:1+Math.floor(windLv/2),color:'#a5e9f5',size:16
           });
         }
       }
     }
 
-    // 작은 정령: 플레이어 주변에서 가장 가까운 적을 자동 공격
-    const spiritLv=this.level('spirit');
-    if(spiritLv){
-      Game.spiritClock+=dt;
-      const interval=Math.max(0.62,1.4-(spiritLv-1)*0.13);
-      const spiritTarget=this.nearestTarget(500);
-      if(spiritTarget&&Game.spiritClock>=interval){
-        Game.spiritClock=0;
-        const positions=this.spiritPositions();
-        for(const spirit of positions){
-          const a=Math.atan2(spiritTarget.y-spirit.y,spiritTarget.x-spirit.x);
-          this.addProjectile(spirit.x,spirit.y,a,{
-            kind:'spirit',speed:340,damage:p.damage*(0.55+spiritLv*0.10),
-            life:1.5,r:4,color:'#8ce8e8',size:5
+
+    // 폭풍 폭탄: 가장 가까운 적을 향해 발사하고 충돌하면 넓은 범위로 폭발한다.
+    const burstLv=this.level('burst');
+    if(burstLv){
+      Game.burstClock+=dt;
+      const interval=Math.max(1.7,3.8-(burstLv-1)*0.38);
+      const burstTarget=this.nearestTarget();
+      if(burstTarget&&Game.burstClock>=interval){
+        Game.burstClock=0;
+        const angle=Math.atan2(burstTarget.y-p.y,burstTarget.x-p.x);
+        const count=1+(burstLv>=4?1:0);
+        for(let i=0;i<count;i++){
+          const spread=(i-(count-1)/2)*0.2;
+          this.addProjectile(p.x,p.y,angle+spread,{
+            kind:'burst',speed:300,damage:p.damage*(1.35+burstLv*0.28),
+            life:2.1,r:10,pierce:0,color:'#ffb85d',size:17,
+            blastRadius:76+burstLv*15
           });
         }
-      }
-    }
-
-    // 가시 덫: 플레이어 주변의 적 접근 경로에 설치
-    const thornLv=this.level('thorn');
-    if(thornLv){
-      Game.trapClock+=dt;
-      const interval=Math.max(3.5,6.2-(thornLv-1)*0.48);
-      if(Game.trapClock>=interval){
-        Game.trapClock=0;
-        const target=this.nearestTarget(360);
-        const a=target?Math.atan2(target.y-p.y,target.x-p.x):Math.random()*Math.PI*2;
-        const distance=target?Math.min(150,Math.hypot(target.x-p.x,target.y-p.y)*0.65):85;
-        const tx=Math.max(30,Math.min(Game.worldWidth-30,p.x+Math.cos(a)*distance));
-        const ty=Math.max(30,Math.min(Game.worldHeight-30,p.y+Math.sin(a)*distance));
-        Game.traps.push({x:tx,y:ty,r:38+thornLv*4,life:4.4+thornLv*.45,clock:0,damage:p.damage*(0.7+thornLv*.18)});
       }
     }
   },
