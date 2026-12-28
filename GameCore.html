@@ -87,17 +87,39 @@ const Game = {
   worldToScreen(x,y){return {x:x-this.camera.x,y:y-this.camera.y};},
   updateProjectiles(dt){
     for(let i=this.projectiles.length-1;i>=0;i--){
-      const b=this.projectiles[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
+      const b=this.projectiles[i];
+      // 폭탄은 지면 좌표와 높이를 따로 갱신해 공중 포물선으로 날아간 뒤 착지 시 폭발한다.
+      if(b.kind==='burst'){
+        const step=Math.min(dt,Math.max(0,b.flightTime-b.age));
+        b.x+=b.vx*step;b.y+=b.vy*step;
+        b.z=Math.max(0,b.z+b.vz*step-0.5*b.gravity*step*step);
+        b.vz-=b.gravity*step;b.age+=step;b.life-=step;b.spin+=dt*5.5;
+        if(b.age>=b.flightTime-0.0001||b.life<=0){
+          this.explodeAt(b.x,b.y,b.blastRadius||90,b.damage);
+          this.projectiles.splice(i,1);
+        }
+        continue;
+      }
+
+      b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.spin+=dt*2;
       let remove=b.life<=0;
       for(const e of this.enemies){
         if(e.hp<=0||(b.hitIds&&b.hitIds.includes(e)))continue;
-        if(Math.hypot(e.x-b.x,e.y-b.y)<e.r+b.r){
+        let hit=false;
+        if(b.kind==='wind'){
+          // 길쭉한 칼날의 중심선 구간과 적 사이의 최단 거리를 판정한다.
+          const speed=Math.hypot(b.vx,b.vy)||1;
+          const ux=b.vx/speed,uy=b.vy/speed;
+          const halfLength=(b.length||46)*0.46;
+          const along=Math.max(-halfLength,Math.min(halfLength,(e.x-b.x)*ux+(e.y-b.y)*uy));
+          const nearestX=b.x+ux*along,nearestY=b.y+uy*along;
+          hit=Math.hypot(e.x-nearestX,e.y-nearestY)<e.r+(b.thickness||14)*0.45;
+        }else{
+          hit=Math.hypot(e.x-b.x,e.y-b.y)<e.r+b.r;
+        }
+        if(hit){
           if(!b.hitIds)b.hitIds=[];
           b.hitIds.push(e);
-          if(b.kind==='burst'){
-            this.explodeAt(b.x,b.y,b.blastRadius||90,b.damage);
-            remove=true;break;
-          }
           this.damageEnemy(e,b.damage,b.x-b.vx*0.025,b.y-b.vy*0.025,1);
           if(b.kind==='seed'&&e.hp>0)Skills.onHit(e,b);
           if(b.pierce>0){b.pierce--;}
@@ -360,18 +382,53 @@ const Game = {
     for(const b of this.projectiles){
       const s=this.worldToScreen(b.x,b.y),size=b.size||b.r*2;
       if(b.kind==='wind'){
-        // 바람 칼날: 진행 방향을 향하는 초승달 모양의 픽셀 블레이드
+        // 길고 휘어진 바람 칼날: 칼날 실루엣과 얇은 바람의 흐름을 함께 그린다.
+        const length=b.length||50,thickness=b.thickness||14;
         c.save();c.translate(Math.round(s.x),Math.round(s.y));c.rotate(Math.atan2(b.vy,b.vx));
-        c.fillStyle='#367f9b';c.fillRect(-13,-3,22,7);
-        c.fillStyle='#65c9dd';c.fillRect(-9,-6,16,4);c.fillRect(-4,3,14,3);
-        c.fillStyle='#a5e9f5';c.fillRect(-5,-4,16,4);c.fillRect(2,0,11,3);
-        c.fillStyle='#eaffff';c.fillRect(-1,-3,8,2);
-        c.fillStyle='#2e91ad';c.fillRect(8,-1,7,3);c.restore();
+        c.lineCap='round';
+        c.strokeStyle='rgba(48,126,151,0.35)';c.lineWidth=thickness*0.85;
+        c.beginPath();c.moveTo(-length*0.48,4);c.quadraticCurveTo(-length*0.08,-thickness*0.8,length*0.46,-2);c.stroke();
+        c.beginPath();
+        c.moveTo(-length*0.52,1);
+        c.quadraticCurveTo(-length*0.2,-thickness*0.9,length*0.17,-thickness*0.38);
+        c.quadraticCurveTo(length*0.34,-thickness*0.2,length*0.52,-1);
+        c.quadraticCurveTo(length*0.28,thickness*0.16,-length*0.03,thickness*0.72);
+        c.quadraticCurveTo(-length*0.28,thickness*0.22,-length*0.52,1);
+        c.closePath();c.fillStyle='#276f8c';c.fill();
+        c.beginPath();
+        c.moveTo(-length*0.43,0);
+        c.quadraticCurveTo(-length*0.17,-thickness*0.55,length*0.16,-thickness*0.25);
+        c.quadraticCurveTo(length*0.32,-thickness*0.12,length*0.45,-1);
+        c.quadraticCurveTo(length*0.23,thickness*0.11,-length*0.04,thickness*0.48);
+        c.quadraticCurveTo(-length*0.24,thickness*0.14,-length*0.43,0);
+        c.closePath();c.fillStyle='#75d9e9';c.fill();
+        c.strokeStyle='#eaffff';c.lineWidth=2;
+        c.beginPath();c.moveTo(-length*0.28,-1);c.quadraticCurveTo(-length*0.02,-thickness*0.38,length*0.36,-thickness*0.16);c.stroke();
+        c.restore();
       }else if(b.kind==='burst'){
-        c.fillStyle='#98502f';c.fillRect(Math.round(s.x-size/2),Math.round(s.y-size/2),size,size);
-        c.fillStyle='#ff9e45';c.fillRect(Math.round(s.x-size/2+3),Math.round(s.y-size/2+3),size-6,size-6);
-        c.fillStyle='#fff0a0';c.fillRect(Math.round(s.x-3),Math.round(s.y-3),6,6);
-        c.fillStyle='#fff9df';c.fillRect(Math.round(s.x-1),Math.round(s.y-5),3,3);
+        // 폭탄 그림자는 바닥에 남고, 폭탄 본체만 높이만큼 위로 떠 보이게 한다.
+        const shadowScale=Math.max(0.35,1-b.z/260);
+        c.save();c.globalAlpha=0.22*shadowScale;
+        c.fillStyle='#1d342d';c.beginPath();c.ellipse(s.x,s.y+3,9*shadowScale,4*shadowScale,0,0,Math.PI*2);c.fill();
+        c.restore();
+
+        c.save();c.translate(Math.round(s.x),Math.round(s.y-b.z));c.rotate(b.spin||0);
+        c.scale(size/22,size/22);
+        // 둥근 흑철 폭탄 본체
+        c.fillStyle='#202c37';
+        c.fillRect(-7,-5,14,12);c.fillRect(-5,-8,10,3);c.fillRect(-9,-2,2,7);c.fillRect(7,-2,2,7);
+        c.fillStyle='#465563';
+        c.fillRect(-5,-5,10,9);c.fillRect(-4,-7,8,2);
+        c.fillStyle='#778795';c.fillRect(-3,-5,3,5);
+        c.fillStyle='#b8c5ca';c.fillRect(-2,-4,2,3);
+        c.fillStyle='#9b493d';c.fillRect(3,-2,3,6);
+        c.fillStyle='#26313b';c.fillRect(-5,6,10,2);
+        // 심지와 불꽃
+        c.fillStyle='#5b4635';c.fillRect(1,-9,4,3);c.fillRect(3,-12,3,4);
+        c.fillStyle='#d9b76b';c.fillRect(4,-14,2,3);
+        c.fillStyle='#ff8b35';c.fillRect(5,-17,3,4);c.fillRect(3,-15,2,2);
+        c.fillStyle='#fff1a0';c.fillRect(6,-16,2,2);
+        c.restore();
       }else{
         c.fillStyle=b.color||'#ffe28a';c.fillRect(Math.round(s.x-size/2),Math.round(s.y-size/2),size,size);
         c.fillStyle='#fff5d5';c.fillRect(Math.round(s.x-1),Math.round(s.y-1),2,2);
@@ -406,9 +463,15 @@ const Game = {
     // 회전 잎날: 플레이어 주위를 도는 초록색 픽셀 칼날
     for(const leaf of Skills.leafPositions()){
       const ls=this.worldToScreen(leaf.x,leaf.y),lx=Math.round(ls.x),ly=Math.round(ls.y);
-      c.fillStyle='#28613e';c.fillRect(lx-4,ly-7,8,14);
-      c.fillStyle='#68c95c';c.fillRect(lx-3,ly-5,6,10);
-      c.fillStyle='#b4f28a';c.fillRect(lx-1,ly-4,2,5);
+      // 잎날의 궤도 반지름은 유지하고, 칼날 본체만 더 크고 길게 표시한다.
+      c.save();c.translate(lx,ly);c.rotate(leaf.angle+Math.PI/2);
+      c.fillStyle='#204f35';c.fillRect(-6,-12,12,24);c.fillRect(-8,-4,16,8);
+      c.fillStyle='#429b4d';c.fillRect(-5,-10,10,20);c.fillRect(-7,-3,14,6);
+      c.fillStyle='#68c95c';c.fillRect(-3,-9,6,17);c.fillRect(-5,-2,10,5);
+      c.fillStyle='#b4f28a';c.fillRect(-1,-8,3,10);
+      c.fillStyle='#e1ffc0';c.fillRect(0,-8,2,5);
+      c.fillStyle='#2e7942';c.fillRect(-2,5,4,4);
+      c.restore();
     }
     // 캐릭터 A: 잎 후드와 탐험가 복장의 픽셀 스프라이트
     Characters.draw(c,px,py,p,this.elapsed);
