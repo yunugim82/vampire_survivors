@@ -121,6 +121,31 @@ const Game = {
         b.delay=Math.max(0,b.delay-dt);
         if(b.delay>0)continue;
       }
+      if(b.kind==='windArc'){
+        const p=this.player;
+        b.x=p.x;b.y=p.y;
+        b.arcAngle+=b.angularSpeed*dt;
+        b.life-=dt;b.age+=dt;
+        const halfSpan=b.arcSpan/2;
+        for(const e of this.enemies){
+          if(e.hp<=0||(b.hitIds&&b.hitIds.includes(e)))continue;
+          const dx=e.x-p.x,dy=e.y-p.y;
+          const distance=Math.hypot(dx,dy);
+          const enemyAngle=Math.atan2(dy,dx);
+          const angleDelta=Math.atan2(Math.sin(enemyAngle-b.arcAngle),Math.cos(enemyAngle-b.arcAngle));
+          const angularAllowance=halfSpan+Math.min(0.35,(e.r+5)/Math.max(1,b.orbitRadius));
+          const radialAllowance=e.r+(b.thickness||18)*0.5;
+          if(Math.abs(distance-b.orbitRadius)<=radialAllowance&&Math.abs(angleDelta)<=angularAllowance){
+            if(!b.hitIds)b.hitIds=[];
+            b.hitIds.push(e);
+            this.damageEnemy(e,b.damage,p.x,p.y,0.22);
+            if(b.pierce>0)b.pierce--;
+            else break;
+          }
+        }
+        if(b.life<=0)this.projectiles.splice(i,1);
+        continue;
+      }
       // 폭탄은 지면 좌표와 높이를 따로 갱신해 공중 포물선으로 날아간 뒤 착지 시 폭발한다.
       if(b.kind==='burst'||b.kind==='molotov'){
         const step=Math.min(dt,Math.max(0,b.flightTime-b.age));
@@ -489,8 +514,29 @@ const Game = {
     }
     for(const b of this.projectiles){
       const s=this.worldToScreen(b.x,b.y),size=b.size||b.r*2;
-      if(b.kind==='wind'){
-        // 길고 휘어진 바람 칼날: 칼날 실루엣과 얇은 바람의 흐름을 함께 그린다.
+      if(b.kind==='windArc'){
+        // 플레이어를 중심으로 한 원의 90도 호를 따라 움직이는 바람 칼날.
+        const radius=b.orbitRadius,thickness=b.thickness||20;
+        const start=b.arcAngle-b.arcSpan/2,end=b.arcAngle+b.arcSpan/2;
+        const outer=radius+thickness/2,inner=Math.max(2,radius-thickness/2);
+        c.save();c.lineCap='round';c.lineJoin='round';
+        c.globalAlpha=0.24;
+        c.beginPath();c.arc(s.x,s.y,radius,start,end,false);
+        c.strokeStyle='#45d9ec';c.lineWidth=thickness*2.0;c.stroke();
+        c.globalAlpha=0.96;
+        c.beginPath();c.arc(s.x,s.y,outer,start,end,false);
+        c.arc(s.x,s.y,inner,end,start,true);c.closePath();
+        c.fillStyle='#205a78';c.fill();
+        c.strokeStyle='#347f9d';c.lineWidth=2;c.stroke();
+        c.globalAlpha=0.94;
+        c.beginPath();c.arc(s.x,s.y,radius,start+0.035,end-0.035,false);
+        c.strokeStyle='#64cde1';c.lineWidth=thickness*0.56;c.stroke();
+        c.globalAlpha=0.95;
+        c.beginPath();c.arc(s.x,s.y,radius-thickness*0.19,start+0.08,end-0.08,false);
+        c.strokeStyle='#e2fcff';c.lineWidth=Math.max(2,thickness*0.1);c.stroke();
+        c.restore();
+      }else if(b.kind==='wind'){
+        // 이전 버전 wind 투사체와의 호환을 위해 기존 렌더링을 남겨둔다.
         const length=b.length||130,thickness=b.thickness||22,curve=b.curve||25;
         // 진행 방향에 접하는 긴 초승달 칼날. 곡선의 안쪽은 플레이어 쪽을 향한다.
         c.save();c.translate(Math.round(s.x),Math.round(s.y));c.rotate(Math.atan2(b.vy,b.vx)-Math.PI/2);
