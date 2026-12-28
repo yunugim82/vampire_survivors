@@ -119,7 +119,14 @@ const Enemies = {
   kill(e){
     if(e.dead)return;
     e.dead=true;Game.kills++;
-    Game.gems.push({x:e.x,y:e.y,r:5});
+    const strongTypes=['golem','spore','bomber'];
+    const redGem=e.type==='golem'||(strongTypes.includes(e.type)&&Math.random()<0.62);
+    Game.gems.push({x:e.x,y:e.y,r:redGem?8:5,value:redGem?8:1,magnetized:false});
+    // 필드 아이템은 적 처치에서 낮은 확률로 드롭된다. 강한 적일수록 보급품 확률이 조금 높다.
+    const dropBonus=e.type==='golem'?0.018:((e.type==='spore'||e.type==='bomber')?0.008:0);
+    const roll=Math.random();
+    if(roll<0.028+dropBonus)Game.pickups.push({type:'meat',x:e.x,y:e.y,r:10});
+    else if(roll<0.038+dropBonus)Game.pickups.push({type:'magnet',x:e.x,y:e.y,r:10});
     Skills.onKill();
   }
 };
