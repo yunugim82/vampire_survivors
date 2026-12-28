@@ -8,6 +8,31 @@ const UI = {
     document.getElementById('level').textContent=Game.level;
     const expPercent=Math.max(0,Math.min(100,Game.xp/Game.xpNeed*100));
     document.getElementById('topExpBar').style.width=expPercent+'%';
+    this.updateWeaponIcons();
+  },
+  updateWeaponIcons(){
+    const host=document.getElementById('weaponHud');
+    if(!host)return;
+    const weapons=[
+      {id:'seed',icon:'🌱',name:'새싹 탄환'},
+      {id:'leaf',icon:'🍃',name:'회전 잎날'},
+      {id:'wind',icon:'🌬️',name:'바람 칼날'},
+      {id:'burst',icon:'💣',name:'폭풍 폭탄'},
+      {id:'molotov',icon:'🍾🔥',name:'화염병'}
+    ];
+    const owned=weapons.filter(w=>w.id==='seed'||Skills.level(w.id)>0);
+    const signature=owned.map(w=>w.id+':'+Skills.level(w.id)).join('|');
+    if(host.dataset.weaponSet===signature)return;
+    host.dataset.weaponSet=signature;
+    host.innerHTML='';
+    owned.forEach(w=>{
+      const icon=document.createElement('span');
+      icon.className='weapon-icon';
+      icon.textContent=w.icon;
+      icon.title=w.name+' · Lv.'+Skills.level(w.id);
+      icon.setAttribute('aria-label',icon.title);
+      host.appendChild(icon);
+    });
   },
   levelUp(){
     const box=document.getElementById('upgradeChoices');
@@ -26,6 +51,7 @@ const UI = {
       b.addEventListener('click',()=>{
         skill.apply();
         this.show('levelUpScreen',false);
+        this.updateWeaponIcons();
         Game.paused=false;
         Game.lastTime=performance.now();
       });
