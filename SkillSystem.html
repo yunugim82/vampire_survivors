@@ -118,6 +118,9 @@ const Skills = {
       r:options.r||5,damage:options.damage,
       life:options.life||1.2,pierce:options.pierce||0,
       blastRadius:options.blastRadius||0,
+      flightTime:options.flightTime||0,age:0,
+      z:options.z||0,vz:options.vz||0,gravity:options.gravity||0,spin:0,
+      length:options.length||0,thickness:options.thickness||0,
       hitIds:[],color:options.color||'#ffe28a',size:options.size||5
     });
   },
@@ -169,7 +172,7 @@ const Skills = {
         if(e.hp<=0)continue;
         e.leafCooldown=Math.max(0,(e.leafCooldown||0)-dt);
         if(e.leafCooldown>0)continue;
-        if(leaves.some(l=>Math.hypot(e.x-l.x,e.y-l.y)<e.r+8)){
+        if(leaves.some(l=>Math.hypot(e.x-l.x,e.y-l.y)<e.r+12)){
           Game.damageEnemy(e,p.damage*(0.55+leafLv*0.12),p.x,p.y,0.72);
           e.leafCooldown=0.55;
         }
@@ -216,7 +219,8 @@ const Skills = {
           const spread=(i-(count-1)/2)*0.16;
           this.addProjectile(p.x,p.y,angle+spread,{
             kind:'wind',speed:480*(p.projectileSpeed/390),damage:p.damage*(0.72+windLv*0.12),
-            life:1.7,r:10,pierce:1+Math.floor(windLv/2),color:'#a5e9f5',size:16
+            life:1.9,r:7,pierce:3+windLv*2,color:'#a5e9f5',size:19,
+            length:46+windLv*5,thickness:14
           });
         }
       }
@@ -231,13 +235,20 @@ const Skills = {
       const burstTarget=this.nearestTarget();
       if(burstTarget&&Game.burstClock>=interval){
         Game.burstClock=0;
-        const angle=Math.atan2(burstTarget.y-p.y,burstTarget.x-p.x);
+        const dx=burstTarget.x-p.x,dy=burstTarget.y-p.y;
+        const distance=Math.hypot(dx,dy);
+        const angle=Math.atan2(dy,dx);
+        // 목표 지점까지의 비행 시간을 정하고, 중력으로 포물선 궤적을 만든다.
+        const flightTime=Math.max(0.48,Math.min(1.15,distance/300));
+        const speed=distance/flightTime;
+        const gravity=900;
         const count=1+(burstLv>=4?1:0);
         for(let i=0;i<count;i++){
           const spread=(i-(count-1)/2)*0.2;
           this.addProjectile(p.x,p.y,angle+spread,{
-            kind:'burst',speed:300,damage:p.damage*(1.35+burstLv*0.28),
-            life:2.1,r:10,pierce:0,color:'#ffb85d',size:17,
+            kind:'burst',speed,flightTime,vz:gravity*flightTime/2,gravity,
+            damage:p.damage*(1.35+burstLv*0.28),
+            life:flightTime+0.08,r:11,pierce:0,color:'#ffb85d',size:22,
             blastRadius:76+burstLv*15
           });
         }
