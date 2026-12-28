@@ -32,7 +32,10 @@ const Skills = {
         desc:l=>'주기적으로 관통하는 바람 칼날을 발사합니다. 레벨이 오르면 발사 수와 관통력이 증가합니다.',
         apply:l=>{}},
       {id:'burst', name:'폭풍 폭탄', category:'weapon', max:5,
-        desc:l=>'적을 향해 날아가 주변에 폭발 피해를 주는 바람 구체를 발사합니다.',
+        desc:l=>'적을 향해 포물선으로 날아가 착지 지점 주변에 폭발 피해를 줍니다.',
+        apply:l=>{}},
+      {id:'molotov', name:'화염병', category:'weapon', max:5,
+        desc:l=>'포물선으로 던진 화염병이 깨지며 불길을 남깁니다. 불 위의 적은 지속 피해를 받습니다.',
         apply:l=>{}},
 
       // 공용 능력치 강화
@@ -121,6 +124,7 @@ const Skills = {
       flightTime:options.flightTime||0,age:0,
       z:options.z||0,vz:options.vz||0,gravity:options.gravity||0,spin:0,
       length:options.length||0,thickness:options.thickness||0,
+      fireDuration:options.fireDuration||0,
       hitIds:[],color:options.color||'#ffe28a',size:options.size||5
     });
   },
@@ -142,6 +146,23 @@ const Skills = {
     if(regenLv>0&&p.hp<p.maxHp){
       const regenPerSecond=0.35+(regenLv-1)*0.25;
       p.hp=Math.min(p.maxHp,p.hp+regenPerSecond*dt);
+    }
+
+    // 이전 프레임에 예약된 바람 칼날을 짧은 간격으로 연속 발사한다.
+    for(let i=Game.windQueue.length-1;i>=0;i--){
+      const shot=Game.windQueue[i];
+      shot.delay-=dt;
+      if(shot.delay<=0){
+        for(let j=0;j<shot.count;j++){
+          const spread=(j-(shot.count-1)/2)*0.13;
+          this.addProjectile(p.x,p.y,shot.angle+spread,{
+            kind:'wind',speed:shot.speed,damage:shot.damage,
+            life:2.1,r:7,pierce:shot.pierce,color:'#a5e9f5',size:20,
+            length:shot.length,thickness:shot.thickness
+          });
+        }
+        Game.windQueue.splice(i,1);
+      }
     }
 
     const target=this.nearestTarget();
@@ -205,22 +226,26 @@ const Skills = {
       }
     }
 
-    // 바람 칼날: 관통형 직선 투사체
+    // 바람 칼날: 칼날을 2~3회에 걸쳐 짧은 간격으로 연속 발사한다.
     const windLv=this.level('wind');
     if(windLv){
       Game.windClock+=dt;
-      const interval=Math.max(1.25,2.8-(windLv-1)*0.22);
+      const interval=Math.max(1.35,3.0-(windLv-1)*0.24);
       const windTarget=this.nearestTarget();
       if(windTarget&&Game.windClock>=interval){
         Game.windClock=0;
         const angle=Math.atan2(windTarget.y-p.y,windTarget.x-p.x);
-        const count=Math.min(5,1+Math.floor((windLv+1)/2));
-        for(let i=0;i<count;i++){
-          const spread=(i-(count-1)/2)*0.16;
-          this.addProjectile(p.x,p.y,angle+spread,{
-            kind:'wind',speed:480*(p.projectileSpeed/390),damage:p.damage*(0.72+windLv*0.12),
-            life:1.9,r:7,pierce:3+windLv*2,color:'#a5e9f5',size:19,
-            length:46+windLv*5,thickness:14
+        const waves=windLv>=4?3:2;
+        const bladesPerWave=Math.min(3,1+Math.floor((windLv-1)/2));
+        for(let wave=0;wave<waves;wave++){
+          Game.windQueue.push({
+            delay:wave*0.17,angle,
+            count:bladesPerWave,
+            speed:510*(p.projectileSpeed/390),
+            damage:p.damage*(0.62+windLv*0.10),
+            pierce:4+windLv*2,
+            length:64+windLv*10,
+            thickness:18+windLv*2
           });
         }
       }
@@ -238,7 +263,6 @@ const Skills = {
         const dx=burstTarget.x-p.x,dy=burstTarget.y-p.y;
         const distance=Math.hypot(dx,dy);
         const angle=Math.atan2(dy,dx);
-        // 목표 지점까지의 비행 시간을 정하고, 중력으로 포물선 궤적을 만든다.
         const flightTime=Math.max(0.48,Math.min(1.15,distance/300));
         const speed=distance/flightTime;
         const gravity=900;
@@ -252,6 +276,30 @@ const Skills = {
             blastRadius:76+burstLv*15
           });
         }
+      }
+    }
+
+    // 화염병: 포물선으로 던진 뒤 착지 지점에 일정 시간 불 장판을 만든다.
+    const molotovLv=this.level('molotov');
+    if(molotovLv){
+      Game.molotovClock+=dt;
+      const interval=Math.max(2.6,4.8-(molotovLv-1)*0.42);
+      const molotovTarget=this.nearestTarget();
+      if(molotovTarget&&Game.molotovClock>=interval){
+        Game.molotovClock=0;
+        const dx=molotovTarget.x-p.x,dy=molotovTarget.y-p.y;
+        const distance=Math.hypot(dx,dy);
+        const angle=Math.atan2(dy,dx);
+        const flightTime=Math.max(0.55,Math.min(1.05,distance/340));
+        const speed=distance/flightTime;
+        const gravity=850;
+        this.addProjectile(p.x,p.y,angle,{
+          kind:'molotov',speed,flightTime,vz:gravity*flightTime/2,gravity,
+          damage:p.damage*(0.5+molotovLv*0.16),
+          life:flightTime+0.08,r:9,pierce:0,color:'#65b978',size:20,
+          blastRadius:72+molotovLv*12,
+          fireDuration:3.8+molotovLv*0.38
+        });
       }
     }
   },
