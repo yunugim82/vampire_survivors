@@ -9,62 +9,64 @@ const Skills = {
   },
   definitions() {
     const A = Game.player.characterId === 'A';
+    const p = Game.player;
+    const one = n => Number(n).toFixed(1);
     return [
       // 캐릭터 A 고유 능력
       {id:'seed', name:'새싹 탄환', category:'unique', max:5,
-        desc:l=>'씨앗 탄환 공격을 강화합니다. 현재 Lv.'+l,
+        desc:l=>'새싹 탄환 피해 +0.35, 발사 속도 +18 ('+Math.round(p.projectileSpeed)+' → '+Math.round(p.projectileSpeed+18)+').'+((l===3||l===5)?' 추가 발사체 +1 ('+p.projectileCount+' → '+Math.min(5,p.projectileCount+1)+'발).':' 발사 수는 유지됩니다.'),
         apply:l=>{Game.player.damage+=0.35;Game.player.projectileSpeed+=18;if(l===3||l===5)Game.player.projectileCount=Math.min(5,Game.player.projectileCount+1);}},
       {id:'vine', name:'덩굴 속박', category:'unique', max:4,
-        desc:l=>'새싹 탄환 명중 시 '+Math.round((0.18+(l-1)*0.07)*100)+'% 확률로 적의 이동을 늦춥니다.',
+        desc:l=>'새싹 탄환 적중 시 속박 확률 '+Math.round((0.18+(l-1)*0.07)*100)+'%. 속박된 적은 이동 속도가 원래의 42%로 감소하며 '+one(0.9+l*0.28)+'초 동안 유지됩니다.',
         apply:l=>{}},
       {id:'flower', name:'꽃망울 폭발', category:'unique', max:5,
-        desc:l=>'주기적으로 주변 적에게 꽃잎 폭발을 일으킵니다. 폭발 피해와 범위가 증가합니다.',
+        desc:l=>'자동 폭발 주기 '+one(Math.max(4.8,8.5-(l-1)*0.65))+'초. 공격 범위 반경 '+(112+l*9)+'px. 폭발 1회 피해는 현재 공격력의 '+one(1.35+l*0.22)+'배입니다.',
         apply:l=>{}},
       {id:'blessing', name:'숲의 가호', category:'unique', max:5,
-        desc:l=>'적 '+Math.max(7,12-(l-1))+'마리 처치마다 체력을 '+(4+(l-1)*2)+' 회복합니다.',
+        desc:l=>'적 '+Math.max(7,12-(l-1))+'마리를 처치할 때마다 HP '+(4+(l-1)*2)+' 회복합니다.',
         apply:l=>{}},
 
       // 모든 캐릭터가 사용할 수 있는 공용 무기
       {id:'leaf', name:'회전 잎날', category:'weapon', max:5,
-        desc:l=>'플레이어 주위를 회전하는 잎날 '+Math.min(6,1+l)+'개가 접촉한 적을 공격합니다.',
+        desc:l=>'회전 잎날 '+Math.min(6,1+l)+'개. 궤도 반지름 '+(110+l*15)+'px. 잎날 1회 접촉 피해는 현재 공격력의 '+one(0.55+l*0.12)+'배입니다.',
         apply:l=>{}},
       {id:'wind', name:'바람 칼날', category:'weapon', max:5,
-        desc:l=>'주기적으로 관통하는 바람 칼날을 발사합니다. 레벨이 오르면 발사 수와 관통력이 증가합니다.',
+        desc:l=>{const waves=l>=4?3:2;const per=Math.min(3,1+Math.floor((l-1)/2));return '연속 발사 '+waves+'회 × 회당 '+per+'개 (총 '+(waves*per)+'개). 발사 간격 '+one(Math.max(1.35,3.0-(l-1)*0.24))+'초. 칼날 길이 '+(116+l*14)+'px, 이동 속도 '+Math.round(345*(p.projectileSpeed/390))+'px/s, 피해 '+one(0.62+l*0.10)+'배, 관통 후 최대 '+(5+l*2)+'회 적중.';},
         apply:l=>{}},
       {id:'burst', name:'폭풍 폭탄', category:'weapon', max:5,
-        desc:l=>'적을 향해 포물선으로 날아가 착지 지점 주변에 폭발 피해를 줍니다.',
+        desc:l=>'투척 주기 '+one(Math.max(1.7,3.8-(l-1)*0.38))+'초. 한 번에 '+(1+(l>=4?1:0))+'개 투척. 착지 폭발 반경 '+(76+l*15)+'px, 피해 '+one(1.35+l*0.28)+'배입니다.',
         apply:l=>{}},
       {id:'molotov', name:'화염병', category:'weapon', max:5,
-        desc:l=>'포물선으로 던진 화염병이 깨지며 불길을 남깁니다. 불 위의 적은 지속 피해를 받습니다.',
+        desc:l=>'한 번 던질 때 화염병 '+l+'개를 서로 다른 무작위 지점에 투척. 주기 '+one(Math.max(2.6,4.8-(l-1)*0.42))+'초. 불 반경 '+(72+l*12)+'px, 유지 '+one(3.8+l*0.38)+'초, 0.42초마다 공격력의 '+one(0.5+l*0.16)+'배 피해.',
         apply:l=>{}},
 
       // 공용 능력치 강화
       {id:'power', name:'공격력 증가', category:'stat', max:5,
-        desc:l=>'모든 공격의 피해량이 0.5 증가합니다. 다음 단계 '+l+'/5',
+        desc:l=>'플레이어 기본 공격력 +0.5 ('+one(p.damage)+' → '+one(p.damage+0.5)+'). 공격력에 비례하는 무기 피해도 함께 증가합니다.',
         apply:l=>{Game.player.damage+=0.5;}},
       {id:'rate', name:'공격 속도 증가', category:'stat', max:5,
-        desc:l=>'새싹 탄환의 공격 간격이 12% 짧아집니다.',
+        desc:l=>'새싹 탄환 발사 간격 12% 감소 ('+one(p.fireRate)+'초 → '+one(Math.max(0.28,p.fireRate*0.88))+'초). 초당 발사 횟수가 증가합니다.',
         apply:l=>{Game.player.fireRate=Math.max(0.28,Game.player.fireRate*0.88);}},
       {id:'speed', name:'이동 속도 증가', category:'stat', max:5,
-        desc:l=>'이동 속도가 10% 증가합니다.',
+        desc:l=>'플레이어 이동 속도 +10% ('+Math.round(p.speed)+' → '+Math.round(p.speed*1.1)+'px/s).',
         apply:l=>{Game.player.speed*=1.1;}},
       {id:'health', name:'최대 체력 증가', category:'stat', max:5,
-        desc:l=>'최대 체력과 현재 체력이 20 증가합니다.',
+        desc:l=>'최대 HP +20 ('+p.maxHp+' → '+(p.maxHp+20)+'). 현재 HP도 최대 20 회복합니다.',
         apply:l=>{Game.player.maxHp+=20;Game.player.hp=Math.min(Game.player.maxHp,Game.player.hp+20);}},
       {id:'regen', name:'자동 회복', category:'utility', max:5,
-        desc:l=>'초당 '+(0.35+(l-1)*0.25).toFixed(2)+'의 체력을 자동으로 회복합니다.',
+        desc:l=>'전투 중 초당 HP '+one(0.35+(l-1)*0.25)+' 자동 회복. 최대 HP를 넘지는 않습니다.',
         apply:l=>{}},
       {id:'magnet', name:'자석', category:'utility', max:5,
-        desc:l=>'경험치 구슬을 끌어당기는 범위가 '+(75*l)+'만큼 증가합니다.',
+        desc:l=>'경험치 구슬 흡입 반경이 기본 반경에서 +'+(75*l)+'px 증가. 현재 캐릭터 기준 반경은 약 '+(p.r+5+18+75*l)+'px입니다.',
         apply:l=>{}},
       {id:'armor', name:'방어력 증가', category:'stat', max:5,
-        desc:l=>'받는 피해가 5% 감소합니다. 최대 30%까지 적용됩니다.',
+        desc:l=>'받는 피해 감소율 +5%p. 선택 후 총 피해 감소율 '+Math.round(Math.min(0.30,(p.armor||0)+0.05)*100)+'% (최대 30%).',
         apply:l=>{Game.player.armor=Math.min(0.30,(Game.player.armor||0)+0.05);}},
       {id:'projectileSpeed', name:'투사체 속도 증가', category:'stat', max:5,
-        desc:l=>'새싹 탄환과 투사체의 속도가 15% 증가합니다.',
+        desc:l=>'새싹 탄환 및 바람 칼날 속도 계수 +15% ('+Math.round(p.projectileSpeed)+' → '+Math.round(p.projectileSpeed*1.15)+'). 폭풍 폭탄·화염병의 투척 속도는 바뀌지 않습니다.',
         apply:l=>{Game.player.projectileSpeed*=1.15;}},
       {id:'extra', name:'추가 투사체', category:'stat', max:3,
-        desc:l=>'새싹 탄환이 한 발 더 발사됩니다.',
+        desc:l=>'새싹 탄환 동시 발사 수 +1 ('+p.projectileCount+' → '+Math.min(5,p.projectileCount+1)+'발, 최대 5발).',
         apply:l=>{Game.player.projectileCount=Math.min(5,Game.player.projectileCount+1);}}
     ].filter(skill => skill.category !== 'unique' || A);
   },
@@ -123,8 +125,8 @@ const Skills = {
       blastRadius:options.blastRadius||0,
       flightTime:options.flightTime||0,age:0,
       z:options.z||0,vz:options.vz||0,gravity:options.gravity||0,spin:0,
-      length:options.length||0,thickness:options.thickness||0,
-      fireDuration:options.fireDuration||0,
+      length:options.length||0,thickness:options.thickness||0,curve:options.curve||0,
+      delay:options.delay||0,fireDuration:options.fireDuration||0,
       hitIds:[],color:options.color||'#ffe28a',size:options.size||5
     });
   },
@@ -158,7 +160,7 @@ const Skills = {
           this.addProjectile(p.x,p.y,shot.angle+spread,{
             kind:'wind',speed:shot.speed,damage:shot.damage,
             life:2.1,r:7,pierce:shot.pierce,color:'#a5e9f5',size:20,
-            length:shot.length,thickness:shot.thickness
+            length:shot.length,thickness:shot.thickness,curve:shot.curve
           });
         }
         Game.windQueue.splice(i,1);
@@ -241,11 +243,12 @@ const Skills = {
           Game.windQueue.push({
             delay:wave*0.17,angle,
             count:bladesPerWave,
-            speed:510*(p.projectileSpeed/390),
+            speed:345*(p.projectileSpeed/390),
             damage:p.damage*(0.62+windLv*0.10),
             pierce:4+windLv*2,
-            length:64+windLv*10,
-            thickness:18+windLv*2
+            length:116+windLv*14,
+            thickness:20+windLv*2,
+            curve:22+windLv*3
           });
         }
       }
@@ -284,22 +287,42 @@ const Skills = {
     if(molotovLv){
       Game.molotovClock+=dt;
       const interval=Math.max(2.6,4.8-(molotovLv-1)*0.42);
-      const molotovTarget=this.nearestTarget();
-      if(molotovTarget&&Game.molotovClock>=interval){
+      if(Game.molotovClock>=interval){
         Game.molotovClock=0;
-        const dx=molotovTarget.x-p.x,dy=molotovTarget.y-p.y;
-        const distance=Math.hypot(dx,dy);
-        const angle=Math.atan2(dy,dx);
-        const flightTime=Math.max(0.55,Math.min(1.05,distance/340));
-        const speed=distance/flightTime;
+        const count=molotovLv;
+        const chosenSpots=[];
         const gravity=850;
-        this.addProjectile(p.x,p.y,angle,{
-          kind:'molotov',speed,flightTime,vz:gravity*flightTime/2,gravity,
-          damage:p.damage*(0.5+molotovLv*0.16),
-          life:flightTime+0.08,r:9,pierce:0,color:'#65b978',size:20,
-          blastRadius:72+molotovLv*12,
-          fireDuration:3.8+molotovLv*0.38
-        });
+        for(let i=0;i<count;i++){
+          let targetX=p.x,targetY=p.y,spotFound=false;
+          // 플레이어를 둘러싼 180~420px 범위에서 기존 불길과 겹치지 않는 위치를 찾는다.
+          for(let attempt=0;attempt<14;attempt++){
+            const angle=Math.random()*Math.PI*2;
+            const distance=180+Math.random()*240;
+            const candidateX=Math.max(72,Math.min(Game.worldWidth-72,p.x+Math.cos(angle)*distance));
+            const candidateY=Math.max(72,Math.min(Game.worldHeight-72,p.y+Math.sin(angle)*distance));
+            const separatedFromVolley=chosenSpots.every(q=>Math.hypot(candidateX-q.x,candidateY-q.y)>135);
+            const separatedFromFire=Game.fireZones.every(z=>Math.hypot(candidateX-z.x,candidateY-z.y)>z.radius+100);
+            if(separatedFromVolley&&separatedFromFire){targetX=candidateX;targetY=candidateY;spotFound=true;break;}
+          }
+          if(!spotFound){
+            const angle=Math.random()*Math.PI*2,distance=210+Math.random()*170;
+            targetX=Math.max(72,Math.min(Game.worldWidth-72,p.x+Math.cos(angle)*distance));
+            targetY=Math.max(72,Math.min(Game.worldHeight-72,p.y+Math.sin(angle)*distance));
+          }
+          chosenSpots.push({x:targetX,y:targetY});
+          const dx=targetX-p.x,dy=targetY-p.y,distance=Math.hypot(dx,dy);
+          const angle=Math.atan2(dy,dx);
+          const flightTime=Math.max(0.55,Math.min(1.05,distance/340));
+          const speed=distance/flightTime;
+          this.addProjectile(p.x,p.y,angle,{
+            kind:'molotov',speed,flightTime,vz:gravity*flightTime/2,gravity,
+            delay:i*0.13,
+            damage:p.damage*(0.5+molotovLv*0.16),
+            life:flightTime+0.08,r:9,pierce:0,color:'#65b978',size:20,
+            blastRadius:72+molotovLv*12,
+            fireDuration:3.8+molotovLv*0.38
+          });
+        }
       }
     }
   },
