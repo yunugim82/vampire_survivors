@@ -36,10 +36,12 @@ body{
   display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
   pointer-events:none;
 }
-.game-mark{
-  padding:7px 10px;background:rgba(25,36,56,.88);
-  border:2px solid #111a2c;box-shadow:3px 3px 0 rgba(17,26,44,.42);
-  color:#f4f2e8;font-size:12px;letter-spacing:1px;
+.weapon-hud{display:flex;align-items:center;gap:6px;min-height:39px}
+.weapon-icon{
+  width:37px;height:37px;display:grid;place-items:center;
+  background:rgba(25,36,56,.9);border:2px solid #111a2c;
+  box-shadow:3px 3px 0 rgba(17,26,44,.42);
+  font-family:system-ui,sans-serif;font-size:19px;line-height:1;
 }
 .top-stats{display:flex;align-items:stretch;gap:7px}
 .top-stats div{
@@ -89,7 +91,8 @@ small{display:block;color:#b4bfd3;font-size:11px}
 .choice-unique:hover,.choice-weapon:hover,.choice-stat:hover,.choice-utility:hover{filter:brightness(1.2)}
 @media(max-width:600px){
   .game-hud{top:19px;left:9px;right:9px;gap:6px}
-  .game-mark{font-size:9px;padding:6px}
+  .weapon-hud{gap:4px;min-height:31px}
+  .weapon-icon{width:30px;height:30px;font-size:16px}
   .top-stats{gap:4px}
   .top-stats div{min-width:53px;padding:5px 5px}
   .top-stats span{font-size:8px}
