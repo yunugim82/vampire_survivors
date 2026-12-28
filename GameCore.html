@@ -1,28 +1,38 @@
 <script>
 const Game = {
   canvas:null, ctx:null, width:960, height:600, running:false, paused:false,
+  worldWidth:16000, worldHeight:12000, camera:{x:0,y:0},
   lastTime:0, elapsed:0, kills:0, level:1, xp:0, xpNeed:5,
   player:null, enemies:[], gems:[], projectiles:[], particles:[],
   keys:{}, spawnClock:0, attackClock:0, invuln:0,
   init(){
-    this.canvas=document.getElementById('gameCanvas'); this.ctx=this.canvas.getContext('2d');
+    this.canvas=document.getElementById('gameCanvas');
+    this.ctx=this.canvas.getContext('2d');
     this.width=this.canvas.width; this.height=this.canvas.height;
-    this.bindInput();
-    this.reset();
+    this.bindInput(); this.reset();
   },
   reset(){
     this.elapsed=0;this.kills=0;this.level=1;this.xp=0;this.xpNeed=5;
     this.enemies=[];this.gems=[];this.projectiles=[];this.particles=[];
     this.spawnClock=0;this.attackClock=0;this.invuln=0;this.paused=false;
-    this.player={x:this.width/2,y:this.height/2,r:13,hp:100,maxHp:100,speed:190,damage:1,range:260,fireRate:1.15};
-    UI.update();
-    this.draw();
+    this.player={x:this.worldWidth/2,y:this.worldHeight/2,r:13,hp:100,maxHp:100,speed:230,damage:1,range:300,fireRate:1.05};
+    this.keys={};
+    this.updateCamera(); UI.update(); this.draw();
   },
   bindInput(){
-    window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();this.keys[k]=true;});
+    window.addEventListener('keydown',e=>{
+      const k=e.key.toLowerCase();
+      if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();
+      this.keys[k]=true;
+    });
     window.addEventListener('keyup',e=>{this.keys[e.key.toLowerCase()]=false;});
+    window.addEventListener('blur',()=>{this.keys={};});
   },
-  start(){this.reset();this.running=true;this.lastTime=performance.now();UI.show('startScreen',false);UI.show('gameOverScreen',false);requestAnimationFrame(t=>this.loop(t));},
+  start(){
+    this.reset();this.running=true;this.lastTime=performance.now();
+    UI.show('startScreen',false);UI.show('gameOverScreen',false);
+    requestAnimationFrame(t=>this.loop(t));
+  },
   loop(t){
     if(!this.running)return;
     const dt=Math.min((t-this.lastTime)/1000,0.035);this.lastTime=t;
@@ -31,50 +41,119 @@ const Game = {
   },
   update(dt){
     this.elapsed+=dt;this.invuln=Math.max(0,this.invuln-dt);
-    this.updatePlayer(dt);Enemies.update(dt);Skills.update(dt);this.updateProjectiles(dt);this.updateGems();
+    this.updatePlayer(dt);this.updateCamera();
+    Enemies.update(dt);Skills.update(dt);this.updateProjectiles(dt);this.updateGems(dt);
     this.spawnClock+=dt;
-    const spawnInterval=Math.max(.24,1.05-this.elapsed*.006);
+    const spawnInterval=Math.max(.22,1.0-this.elapsed*.004);
     if(this.spawnClock>=spawnInterval){this.spawnClock=0;Enemies.spawn();}
     UI.update();
     if(this.player.hp<=0)this.end();
   },
   updatePlayer(dt){
     const p=this.player;let dx=0,dy=0;
-    if(this.keys.w||this.keys.arrowup)dy--;if(this.keys.s||this.keys.arrowdown)dy++;
-    if(this.keys.a||this.keys.arrowleft)dx--;if(this.keys.d||this.keys.arrowright)dx++;
-    const len=Math.hypot(dx,dy)||1;p.x+=dx/len*p.speed*dt;p.y+=dy/len*p.speed*dt;
-    p.x=Math.max(p.r,Math.min(this.width-p.r,p.x));p.y=Math.max(p.r,Math.min(this.height-p.r,p.y));
+    if(this.keys.w||this.keys.arrowup)dy--;
+    if(this.keys.s||this.keys.arrowdown)dy++;
+    if(this.keys.a||this.keys.arrowleft)dx--;
+    if(this.keys.d||this.keys.arrowright)dx++;
+    const len=Math.hypot(dx,dy)||1;
+    p.x+=dx/len*p.speed*dt;p.y+=dy/len*p.speed*dt;
+    p.x=Math.max(p.r,Math.min(this.worldWidth-p.r,p.x));
+    p.y=Math.max(p.r,Math.min(this.worldHeight-p.r,p.y));
   },
+  updateCamera(){
+    const p=this.player;
+    this.camera.x=Math.max(0,Math.min(this.worldWidth-this.width,p.x-this.width/2));
+    this.camera.y=Math.max(0,Math.min(this.worldHeight-this.height,p.y-this.height/2));
+  },
+  worldToScreen(x,y){return {x:x-this.camera.x,y:y-this.camera.y};},
   updateProjectiles(dt){
     for(let i=this.projectiles.length-1;i>=0;i--){
       const b=this.projectiles[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
       let hit=false;
-      for(const e of this.enemies){if(e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<e.r+b.r){e.hp-=b.damage;hit=true;if(e.hp<=0)Enemies.kill(e);break;}}
+      for(const e of this.enemies){
+        if(e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<e.r+b.r){
+          e.hp-=b.damage;hit=true;if(e.hp<=0)Enemies.kill(e);break;
+        }
+      }
       if(hit||b.life<=0)this.projectiles.splice(i,1);
     }
   },
-  updateGems(){
+  updateGems(dt){
     const p=this.player;
     for(let i=this.gems.length-1;i>=0;i--){
       const g=this.gems[i],d=Math.hypot(p.x-g.x,p.y-g.y);
-      if(d<115){const a=Math.atan2(p.y-g.y,p.x-g.x);g.x+=Math.cos(a)*260/60;g.y+=Math.sin(a)*260/60;}
-      if(d<p.r+g.r+5){this.gems.splice(i,1);this.gainXP(1);}
+      if(d<145&&d>0.001){
+        const a=Math.atan2(p.y-g.y,p.x-g.x);
+        const pullSpeed=360;
+        g.x+=Math.cos(a)*pullSpeed*dt;g.y+=Math.sin(a)*pullSpeed*dt;
+      }
+      if(d<p.r+g.r+7){this.gems.splice(i,1);this.gainXP(1);}
     }
   },
-  gainXP(n){this.xp+=n;if(this.xp>=this.xpNeed){this.xp-=this.xpNeed;this.level++;this.xpNeed=Math.ceil(this.xpNeed*1.35+1);this.paused=true;UI.levelUp();}},
+  gainXP(n){
+    this.xp+=n;
+    if(this.xp>=this.xpNeed){
+      this.xp-=this.xpNeed;this.level++;
+      this.xpNeed=Math.ceil(this.xpNeed*1.35+1);
+      this.paused=true;UI.levelUp();
+    }
+  },
   damagePlayer(n){if(this.invuln>0)return;this.player.hp-=n;this.invuln=.65;},
   end(){this.running=false;UI.gameOver();},
   draw(){
-    const c=this.ctx;c.clearRect(0,0,this.width,this.height);
-    c.fillStyle='#101a2b';c.fillRect(0,0,this.width,this.height);
-    c.strokeStyle='#1c2a40';c.lineWidth=1;
-    for(let x=0;x<this.width;x+=40){c.beginPath();c.moveTo(x,0);c.lineTo(x,this.height);c.stroke();}
-    for(let y=0;y<this.height;y+=40){c.beginPath();c.moveTo(0,y);c.lineTo(this.width,y);c.stroke();}
-    for(const g of this.gems){c.fillStyle='#72c7ff';c.beginPath();c.arc(g.x,g.y,g.r,0,Math.PI*2);c.fill();}
-    for(const b of this.projectiles){c.fillStyle='#ffe28a';c.beginPath();c.arc(b.x,b.y,b.r,0,Math.PI*2);c.fill();}
-    for(const e of this.enemies){c.fillStyle=e.color;c.beginPath();c.arc(e.x,e.y,e.r,0,Math.PI*2);c.fill();c.strokeStyle='#ffffff35';c.stroke();}
-    const p=this.player;c.fillStyle=this.invuln>0?'#ffffff':'#8ea8ff';c.beginPath();c.arc(p.x,p.y,p.r,0,Math.PI*2);c.fill();
-    c.fillStyle='#dce6ff';c.beginPath();c.arc(p.x+3,p.y-3,3,0,Math.PI*2);c.fill();
+    const c=this.ctx,cam=this.camera,p=this.player;
+    c.clearRect(0,0,this.width,this.height);
+    c.fillStyle='#0c1726';c.fillRect(0,0,this.width,this.height);
+
+    // 거대한 월드의 바닥 타일: 카메라가 움직이면 바닥 패턴도 반대 방향으로 이동한다.
+    const tile=80;
+    const startX=Math.floor(cam.x/tile)*tile;
+    const startY=Math.floor(cam.y/tile)*tile;
+    for(let wy=startY;wy<cam.y+this.height+tile;wy+=tile){
+      for(let wx=startX;wx<cam.x+this.width+tile;wx+=tile){
+        const sx=wx-cam.x,sy=wy-cam.y;
+        const hash=((Math.floor(wx/tile)*73856093)^(Math.floor(wy/tile)*19349663))>>>0;
+        c.fillStyle=(hash%7===0)?'#122238':'#101d2e';
+        c.fillRect(sx,sy,tile-1,tile-1);
+        if(hash%11===0){
+          c.fillStyle='#1a3040';c.beginPath();c.arc(sx+((hash>>>8)%60)+10,sy+((hash>>>16)%55)+12,2+(hash%3),0,Math.PI*2);c.fill();
+        }
+      }
+    }
+
+    // 월드 경계
+    c.strokeStyle='#55708f';c.lineWidth=5;
+    c.strokeRect(-cam.x,-cam.y,this.worldWidth,this.worldHeight);
+
+    // 경험치 구슬
+    for(const g of this.gems){
+      const s=this.worldToScreen(g.x,g.y);
+      c.fillStyle='#72c7ff';c.shadowColor='#58bfff';c.shadowBlur=10;
+      c.beginPath();c.arc(s.x,s.y,g.r,0,Math.PI*2);c.fill();c.shadowBlur=0;
+    }
+    // 투사체
+    for(const b of this.projectiles){
+      const s=this.worldToScreen(b.x,b.y);
+      c.fillStyle='#ffe28a';c.shadowColor='#ffd66b';c.shadowBlur=9;
+      c.beginPath();c.arc(s.x,s.y,b.r,0,Math.PI*2);c.fill();c.shadowBlur=0;
+    }
+    // 적
+    for(const e of this.enemies){
+      const s=this.worldToScreen(e.x,e.y);
+      if(s.x<-40||s.y<-40||s.x>this.width+40||s.y>this.height+40)continue;
+      c.fillStyle=e.color;c.beginPath();c.arc(s.x,s.y,e.r,0,Math.PI*2);c.fill();
+      c.strokeStyle='#ffffff45';c.stroke();
+    }
+    // 플레이어는 카메라 중앙에 렌더링한다. 월드 좌표상 이동은 계속 발생한다.
+    const ps=this.worldToScreen(p.x,p.y);
+    c.fillStyle=this.invuln>0?'#ffffff':'#8ea8ff';
+    c.shadowColor='#829dff';c.shadowBlur=16;
+    c.beginPath();c.arc(ps.x,ps.y,p.r,0,Math.PI*2);c.fill();c.shadowBlur=0;
+    c.fillStyle='#eaf0ff';c.beginPath();c.arc(ps.x+3,ps.y-3,3,0,Math.PI*2);c.fill();
+
+    // 화면 중앙 기준점은 플레이어 위치를 안정적으로 인식하도록 아주 약하게 표시
+    c.strokeStyle='#ffffff18';c.lineWidth=1;
+    c.beginPath();c.arc(ps.x,ps.y,p.r+7,0,Math.PI*2);c.stroke();
   }
 };
 </script>
