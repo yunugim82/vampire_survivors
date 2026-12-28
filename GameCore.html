@@ -117,6 +117,10 @@ const Game = {
   updateProjectiles(dt){
     for(let i=this.projectiles.length-1;i>=0;i--){
       const b=this.projectiles[i];
+      if(b.delay>0){
+        b.delay=Math.max(0,b.delay-dt);
+        if(b.delay>0)continue;
+      }
       // 폭탄은 지면 좌표와 높이를 따로 갱신해 공중 포물선으로 날아간 뒤 착지 시 폭발한다.
       if(b.kind==='burst'||b.kind==='molotov'){
         const step=Math.min(dt,Math.max(0,b.flightTime-b.age));
@@ -144,10 +148,13 @@ const Game = {
           const speed=Math.hypot(b.vx,b.vy)||1;
           // 칼날의 긴 축을 이동 방향에서 90도 돌려, 가로로 넓게 베는 형태로 판정한다.
           const ux=-b.vy/speed,uy=b.vx/speed;
-          const halfLength=(b.length||46)*0.46;
+          const rx=b.vx/speed,ry=b.vy/speed;
+          const halfLength=(b.length||130)*0.46;
           const along=Math.max(-halfLength,Math.min(halfLength,(e.x-b.x)*ux+(e.y-b.y)*uy));
-          const nearestX=b.x+ux*along,nearestY=b.y+uy*along;
-          hit=Math.hypot(e.x-nearestX,e.y-nearestY)<e.r+(b.thickness||14)*0.45;
+          const t=along/halfLength;
+          const bend=-(b.curve||25)*(1-t*t);
+          const nearestX=b.x+ux*along+rx*bend,nearestY=b.y+uy*along+ry*bend;
+          hit=Math.hypot(e.x-nearestX,e.y-nearestY)<e.r+(b.thickness||20)*0.48;
         }else{
           hit=Math.hypot(e.x-b.x,e.y-b.y)<e.r+b.r;
         }
@@ -484,27 +491,30 @@ const Game = {
       const s=this.worldToScreen(b.x,b.y),size=b.size||b.r*2;
       if(b.kind==='wind'){
         // 길고 휘어진 바람 칼날: 칼날 실루엣과 얇은 바람의 흐름을 함께 그린다.
-        const length=b.length||50,thickness=b.thickness||14;
-        c.save();c.translate(Math.round(s.x),Math.round(s.y));c.rotate(Math.atan2(b.vy,b.vx)+Math.PI/2);
-        c.lineCap='round';
-        c.strokeStyle='rgba(48,126,151,0.35)';c.lineWidth=thickness*0.85;
-        c.beginPath();c.moveTo(-length*0.48,4);c.quadraticCurveTo(-length*0.08,-thickness*0.8,length*0.46,-2);c.stroke();
+        const length=b.length||130,thickness=b.thickness||22,curve=b.curve||25;
+        // 진행 방향에 접하는 긴 초승달 칼날. 곡선의 안쪽은 플레이어 쪽을 향한다.
+        c.save();c.translate(Math.round(s.x),Math.round(s.y));c.rotate(Math.atan2(b.vy,b.vx)-Math.PI/2);
+        c.lineCap='round';c.lineJoin='round';
+        c.strokeStyle='rgba(44,142,169,0.26)';c.lineWidth=thickness*1.35;
+        c.beginPath();c.moveTo(-length*.58,7);c.quadraticCurveTo(0,-curve+8,length*.58,7);c.stroke();
         c.beginPath();
-        c.moveTo(-length*0.52,1);
-        c.quadraticCurveTo(-length*0.2,-thickness*0.9,length*0.17,-thickness*0.38);
-        c.quadraticCurveTo(length*0.34,-thickness*0.2,length*0.52,-1);
-        c.quadraticCurveTo(length*0.28,thickness*0.16,-length*0.03,thickness*0.72);
-        c.quadraticCurveTo(-length*0.28,thickness*0.22,-length*0.52,1);
-        c.closePath();c.fillStyle='#276f8c';c.fill();
+        c.moveTo(-length*.5,5);
+        c.quadraticCurveTo(-length*.2,-curve+5,0,-curve+4);
+        c.quadraticCurveTo(length*.2,-curve+5,length*.5,5);
+        c.quadraticCurveTo(length*.19,-curve-thickness*.72,0,-curve-thickness*.8);
+        c.quadraticCurveTo(-length*.19,-curve-thickness*.72,-length*.5,5);
+        c.closePath();c.fillStyle='#205a78';c.fill();
         c.beginPath();
-        c.moveTo(-length*0.43,0);
-        c.quadraticCurveTo(-length*0.17,-thickness*0.55,length*0.16,-thickness*0.25);
-        c.quadraticCurveTo(length*0.32,-thickness*0.12,length*0.45,-1);
-        c.quadraticCurveTo(length*0.23,thickness*0.11,-length*0.04,thickness*0.48);
-        c.quadraticCurveTo(-length*0.24,thickness*0.14,-length*0.43,0);
-        c.closePath();c.fillStyle='#75d9e9';c.fill();
-        c.strokeStyle='#eaffff';c.lineWidth=2;
-        c.beginPath();c.moveTo(-length*0.28,-1);c.quadraticCurveTo(-length*0.02,-thickness*0.38,length*0.36,-thickness*0.16);c.stroke();
+        c.moveTo(-length*.43,3);
+        c.quadraticCurveTo(-length*.18,-curve+4,0,-curve+4);
+        c.quadraticCurveTo(length*.18,-curve+4,length*.43,3);
+        c.quadraticCurveTo(length*.15,-curve-thickness*.3,0,-curve-thickness*.38);
+        c.quadraticCurveTo(-length*.15,-curve-thickness*.3,-length*.43,3);
+        c.closePath();c.fillStyle='#64cde1';c.fill();
+        c.strokeStyle='#d9fbff';c.lineWidth=Math.max(2,thickness*.09);
+        c.beginPath();c.moveTo(-length*.34,1);c.quadraticCurveTo(-length*.1,-curve+3,length*.28,-curve+4);c.stroke();
+        c.strokeStyle='rgba(230,255,255,0.72)';c.lineWidth=1.5;
+        c.beginPath();c.moveTo(-length*.5,thickness*.58);c.quadraticCurveTo(-length*.12,-curve+thickness*.45,length*.42,thickness*.2);c.stroke();
         c.restore();
       }else if(b.kind==='burst'){
         // 폭탄 그림자는 바닥에 남고, 폭탄 본체만 높이만큼 위로 떠 보이게 한다.
