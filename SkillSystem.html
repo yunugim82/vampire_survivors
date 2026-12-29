@@ -14,8 +14,8 @@ const Skills = {
     return [
       // 캐릭터 A 고유 능력
       {id:'seed', name:'새싹 탄환', category:'unique', max:5,
-        desc:l=>'새싹 탄환 피해 +0.35, 발사 속도 +18 ('+Math.round(p.projectileSpeed)+' → '+Math.round(p.projectileSpeed+18)+').'+((l===3||l===5)?' 추가 발사체 +1 ('+p.projectileCount+' → '+Math.min(5,p.projectileCount+1)+'발).':' 발사 수는 유지됩니다.'),
-        apply:l=>{Game.player.damage+=0.35;Game.player.projectileSpeed+=18;if(l===3||l===5)Game.player.projectileCount=Math.min(5,Game.player.projectileCount+1);}},
+        desc:l=>'새싹 탄환 피해 +0.55, 발사 속도 +22 ('+Math.round(p.projectileSpeed)+' → '+Math.round(p.projectileSpeed+22)+').'+((l===3||l===5)?' 추가 발사체 +1 ('+p.projectileCount+' → '+Math.min(5,p.projectileCount+1)+'발).':' 발사 수는 유지됩니다.'),
+        apply:l=>{Game.player.damage+=0.55;Game.player.projectileSpeed+=22;if(l===3||l===5)Game.player.projectileCount=Math.min(5,Game.player.projectileCount+1);}},
       {id:'vine', name:'덩굴 속박', category:'unique', max:4,
         desc:l=>'새싹 탄환 적중 시 속박 확률 '+Math.round((0.18+(l-1)*0.07)*100)+'%. 속박된 적은 이동 속도가 원래의 42%로 감소하며 '+one(0.9+l*0.28)+'초 동안 유지됩니다.',
         apply:l=>{}},
@@ -42,11 +42,11 @@ const Skills = {
 
       // 공용 능력치 강화
       {id:'power', name:'공격력 증가', category:'stat', max:5,
-        desc:l=>'플레이어 기본 공격력 +0.5 ('+one(p.damage)+' → '+one(p.damage+0.5)+'). 공격력에 비례하는 무기 피해도 함께 증가합니다.',
-        apply:l=>{Game.player.damage+=0.5;}},
+        desc:l=>'플레이어 기본 공격력 +0.75 ('+one(p.damage)+' → '+one(p.damage+0.75)+'). 새싹 탄환과 공격력 계수형 무기의 피해가 함께 증가합니다.',
+        apply:l=>{Game.player.damage+=0.75;}},
       {id:'rate', name:'공격 속도 증가', category:'stat', max:5,
-        desc:l=>'새싹 탄환 발사 간격 12% 감소 ('+one(p.fireRate)+'초 → '+one(Math.max(0.28,p.fireRate*0.88))+'초). 초당 발사 횟수가 증가합니다.',
-        apply:l=>{Game.player.fireRate=Math.max(0.28,Game.player.fireRate*0.88);}},
+        desc:l=>'새싹 탄환 발사 간격 15% 감소 ('+one(p.fireRate)+'초 → '+one(Math.max(0.25,p.fireRate*0.85))+'초). 초당 발사 횟수가 증가합니다.',
+        apply:l=>{Game.player.fireRate=Math.max(0.25,Game.player.fireRate*0.85);}},
       {id:'speed', name:'이동 속도 증가', category:'stat', max:5,
         desc:l=>'플레이어 이동 속도 +10% ('+Math.round(p.speed)+' → '+Math.round(p.speed*1.1)+'px/s).',
         apply:l=>{Game.player.speed*=1.1;}},
@@ -151,19 +151,23 @@ const Skills = {
       p.hp=Math.min(p.maxHp,p.hp+regenPerSecond*dt);
     }
 
-    // 예약된 바람 칼날은 검을 휘둘러 만든 호 모양의 바람 참격으로, 플레이어가 바라보는 방향으로 직진한다.
+    // 바람 칼날은 한 번 발사한 뒤 간격을 두고 다음 칼날을 발사하며, 매 발사마다 가장 가까운 적을 조준한다.
     for(let i=Game.windQueue.length-1;i>=0;i--){
       const shot=Game.windQueue[i];
       shot.delay-=dt;
       if(shot.delay<=0){
-        for(let j=0;j<shot.count;j++){
-          const spread=(j-(shot.count-1)/2)*0.42;
-          this.addProjectile(p.x,p.y,shot.angle+spread,{
-            kind:'wind',speed:345*(p.projectileSpeed/390),damage:shot.damage,
-            life:1.45,r:7,pierce:shot.pierce,color:'#a5e9f5',size:20,
-            length:116+shot.level*14,thickness:18+shot.level*2,
-            curve:25+shot.level*3
-          });
+        const target=this.nearestTarget();
+        if(target){
+          const aimAngle=Math.atan2(target.y-p.y,target.x-p.x);
+          for(let j=0;j<shot.count;j++){
+            const spread=(j-(shot.count-1)/2)*0.24;
+            this.addProjectile(p.x,p.y,aimAngle+spread,{
+              kind:'wind',speed:165*(p.projectileSpeed/390),damage:shot.damage,
+              life:4.2,r:9,pierce:shot.pierce,color:'#a5e9f5',size:22,
+              length:170+shot.level*15,thickness:28+shot.level*2,
+              curve:16+shot.level*2
+            });
+          }
         }
         Game.windQueue.splice(i,1);
       }
@@ -237,28 +241,21 @@ const Skills = {
       }
     }
 
-    // 바람 칼날: 칼날을 2~3회에 걸쳐 짧은 간격으로 연속 발사한다.
+    // 바람 칼날: 가장 가까운 적을 향해 느린 초승달 참격을 일정 간격으로 나누어 발사한다.
     const windLv=this.level('wind');
     if(windLv){
       Game.windClock+=dt;
-      const interval=Math.max(1.35,3.0-(windLv-1)*0.24);
-      if(Game.enemies.some(e=>e.hp>0)&&Game.windClock>=interval){
+      const interval=Math.max(1.8,3.2-(windLv-1)*0.22);
+      if(this.nearestTarget()&&Game.windClock>=interval){
         Game.windClock=0;
-        const angle=p.facingAngle===undefined?Math.PI/2:p.facingAngle;
         const waves=windLv>=4?3:2;
         const bladesPerWave=Math.min(3,1+Math.floor((windLv-1)/2));
         for(let wave=0;wave<waves;wave++){
           Game.windQueue.push({
-            delay:wave*0.17,angle,level:windLv,
+            delay:wave*0.85,level:windLv,
             count:bladesPerWave,
-            damage:p.damage*(0.62+windLv*0.10),
-            pierce:5+windLv*2,
-            orbitRadius:100+windLv*10,
-            arcSpan:Math.PI/2,
-            sweepAngle:Math.PI/2,
-            angularSpeed:2.3,
-            duration:Math.PI/(2*2.3),
-            thickness:18+windLv*2
+            damage:p.damage*(0.95+windLv*0.14),
+            pierce:5+windLv*2
           });
         }
       }
