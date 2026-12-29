@@ -31,7 +31,7 @@ const Skills = {
         desc:l=>'회전 잎날 '+Math.min(6,1+l)+'개. 궤도 반지름 '+(110+l*15)+'px. 잎날 1회 접촉 피해는 현재 공격력의 '+one(0.55+l*0.12)+'배입니다.',
         apply:l=>{}},
       {id:'wind', name:'바람 칼날', category:'weapon', max:5,
-        desc:l=>{const waves=l>=4?3:2;const per=Math.min(3,1+Math.floor((l-1)/2));return '호 모양 칼날을 적 방향으로 발사합니다. 칼날 길이 '+(116+l*14)+'px. '+waves+'회 연속 발동 × 회당 '+per+'개. 재사용 간격 '+one(Math.max(1.35,3.0-(l-1)*0.24))+'초, 피해 '+one(0.62+l*0.10)+'배, 최대 '+(5+l*2)+'마리 관통.';},
+        desc:l=>{const waves=l>=4?3:2;const per=Math.min(3,1+Math.floor((l-1)/2));return '가로로 길게 펼쳐지는 느린 초승달 참격을 가장 가까운 적에게 발사합니다. 칼날 길이 '+(170+l*15)+'px. '+waves+'회 발사하며 발사 사이 간격은 0.85초, 회당 '+per+'개입니다. 재사용 간격 '+one(Math.max(1.8,3.2-(l-1)*0.22))+'초, 피해 '+one(0.95+l*0.14)+'배, 최대 '+(5+l*2)+'마리 관통.';},
         apply:l=>{}},
       {id:'burst', name:'폭풍 폭탄', category:'weapon', max:5,
         desc:l=>'투척 주기 '+one(Math.max(1.7,3.8-(l-1)*0.38))+'초. 한 번에 폭탄 '+l+'개를 화면 안의 살아 있는 적 중 무작위 대상을 향해 투척합니다. 착지 폭발 반경 '+(76+l*15)+'px, 폭탄 1개당 피해 '+one(1.35+l*0.28)+'배입니다.',
