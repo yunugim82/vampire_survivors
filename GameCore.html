@@ -84,6 +84,7 @@ const Game = {
   },
   update(dt){
     this.elapsed+=dt;this.invuln=Math.max(0,this.invuln-dt);
+    if(this.player&&this.player.hitShakeTimer>0)this.player.hitShakeTimer=Math.max(0,this.player.hitShakeTimer-dt);
     this.updatePlayer(dt);this.updateCamera();this.updateLightSources(dt);
     Enemies.update(dt);Skills.update(dt);this.updateProjectiles(dt);this.updateFireZones(dt);this.updateEnemyShots(dt);this.updateTraps(dt);this.updateGems(dt);this.updatePickups(dt);this.updateParticles(dt);this.updateDamageTexts(dt);
     // 생존 시간이 길어질수록 생성 간격이 짧아지고, 후반에는 한 번에 여러 적이 등장한다.
@@ -332,6 +333,30 @@ const Game = {
     const p=this.player;
     for(let i=this.enemyShots.length-1;i>=0;i--){
       const shot=this.enemyShots[i];
+      if(shot.kind==='sporeToss'){
+        const step=Math.min(dt,Math.max(0,shot.flightTime-shot.age));
+        shot.x+=shot.vx*step;shot.y+=shot.vy*step;
+        shot.z=Math.max(0,(shot.z||0)+shot.vz*step-.5*shot.gravity*step*step);
+        shot.vz-=shot.gravity*step;
+        shot.age+=step;shot.life=Math.max(0,shot.flightTime-shot.age);
+        if(shot.age>=shot.flightTime-.0001){
+          // 착지 지점의 붉은 범위 안에 플레이어가 남아 있을 때만 피해를 준다.
+          this.areaEffects.push({x:shot.targetX,y:shot.targetY,radius:shot.blastRadius,life:.24,maxLife:.24,color:'#ff414b'});
+          if(Math.hypot(p.x-shot.targetX,p.y-shot.targetY)<=p.r+shot.blastRadius){
+            this.damagePlayer(shot.damage);
+          }
+          const colors=['#a85bd7','#dca8ff','#f4d5ff'];
+          for(let n=0;n<9;n++){
+            const a=Math.PI*2*n/9,speed=35+Math.random()*65;
+            this.particles.push({
+              x:shot.targetX,y:shot.targetY,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
+              size:2+Math.floor(Math.random()*3),color:colors[n%colors.length],life:.24,maxLife:.24
+            });
+          }
+          this.enemyShots.splice(i,1);
+        }
+        continue;
+      }
       shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;shot.life-=dt;
       if(Math.hypot(p.x-shot.x,p.y-shot.y)<p.r+shot.r){
         this.damagePlayer(shot.damage);
@@ -462,20 +487,22 @@ const Game = {
     this.player.hp=Math.max(0,this.player.hp-reducedDamage);
     this.invuln=.55;
 
-    // 비현실적인 붉은 픽셀 파티클이 캐릭터 주변으로 튀어나오는 피격 효과
+    // 실제 위치와 이동 속도는 건드리지 않고, 스프라이트만 잠깐 좌우로 진동시킨다.
     const p=this.player;
-    const colors=['#e84b58','#c92f48','#ff7777','#a9273c'];
-    for(let i=0;i<11;i++){
+    p.hitShakeTimer=.34;
+    p.hitShakeDuration=.34;
+    const colors=['#e84b58','#c92f48','#ff7777'];
+    for(let i=0;i<6;i++){
       const angle=Math.random()*Math.PI*2;
-      const speed=75+Math.random()*145;
-      const size=2+Math.floor(Math.random()*3);
+      const speed=12+Math.random()*26;
       this.particles.push({
         x:p.x+Math.cos(angle)*(p.r-2),
         y:p.y+Math.sin(angle)*(p.r-2),
         vx:Math.cos(angle)*speed,
         vy:Math.sin(angle)*speed,
-        size,color:colors[Math.floor(Math.random()*colors.length)],
-        life:.28+Math.random()*.24,maxLife:.52
+        size:2+Math.floor(Math.random()*2),
+        color:colors[Math.floor(Math.random()*colors.length)],
+        life:.18,maxLife:.18
       });
     }
   },
@@ -813,11 +840,38 @@ const Game = {
       c.fillStyle=effect.color||'#ffd17a';c.beginPath();c.arc(s.x,s.y,effect.radius*progress,0,Math.PI*2);c.fill();
       c.globalAlpha=1;
     }
-    // 포자 버섯이 발사한 보라색 픽셀 포자
+    // 포자 투석이 떨어질 지점을 미리 표시하는 붉은 착지 경고 원.
+    for(const shot of this.enemyShots){
+      if(shot.kind!=='sporeToss')continue;
+      const mark=this.worldToScreen(shot.targetX,shot.targetY);
+      const pulse=.92+.08*Math.sin(shot.age*13);
+      c.save();
+      c.globalAlpha=.2;c.fillStyle='#ff243d';
+      c.beginPath();c.arc(mark.x,mark.y,shot.blastRadius*pulse,0,Math.PI*2);c.fill();
+      c.globalAlpha=.95;c.strokeStyle='#ff263f';c.lineWidth=2.5;
+      c.setLineDash([8,5]);
+      c.beginPath();c.arc(mark.x,mark.y,shot.blastRadius*pulse,0,Math.PI*2);c.stroke();
+      c.setLineDash([]);
+      c.globalAlpha=.85;c.lineWidth=2;
+      c.beginPath();c.moveTo(mark.x-9,mark.y);c.lineTo(mark.x+9,mark.y);
+      c.moveTo(mark.x,mark.y-9);c.lineTo(mark.x,mark.y+9);c.stroke();
+      c.restore();
+    }
+    // 공중으로 포물선을 그리며 날아가는 보라색 포자 돌멩이.
     for(const shot of this.enemyShots){
       const s=this.worldToScreen(shot.x,shot.y);
-      c.fillStyle='#633c91';c.fillRect(Math.round(s.x-5),Math.round(s.y-5),10,10);
-      c.fillStyle='#dca8ff';c.fillRect(Math.round(s.x-2),Math.round(s.y-2),4,4);
+      if(shot.kind==='sporeToss'){
+        c.save();
+        c.globalAlpha=.24;c.fillStyle='#252033';
+        c.beginPath();c.ellipse(s.x,s.y,8,4,0,0,Math.PI*2);c.fill();
+        c.globalAlpha=1;c.fillStyle='#633c91';
+        c.beginPath();c.arc(s.x,s.y-(shot.z||0),7,0,Math.PI*2);c.fill();
+        c.fillStyle='#dca8ff';c.fillRect(Math.round(s.x-2),Math.round(s.y-(shot.z||0)-2),4,4);
+        c.restore();
+      }else{
+        c.fillStyle='#633c91';c.fillRect(Math.round(s.x-5),Math.round(s.y-5),10,10);
+        c.fillStyle='#dca8ff';c.fillRect(Math.round(s.x-2),Math.round(s.y-2),4,4);
+      }
     }
     for(const e of this.enemies){
       const s=this.worldToScreen(e.x,e.y);
@@ -826,7 +880,21 @@ const Game = {
         c.save();c.globalAlpha=.5;c.strokeStyle='#9edbff';c.lineWidth=3;c.beginPath();c.arc(s.x,s.y,e.r+7,0,Math.PI*2);c.stroke();c.restore();
       }
       if(e.type==='charger'&&e.chargeState==='windup'){
-        c.save();c.globalAlpha=.75;c.strokeStyle='#ffb15b';c.lineWidth=3;c.beginPath();c.arc(s.x,s.y,e.r+8+Math.sin(e.animTime*18)*3,0,Math.PI*2);c.stroke();c.restore();
+        const dashDistance=e.chargeDistance||260.4;
+        const vx=e.chargeVX||0,vy=e.chargeVY||0;
+        const end=this.worldToScreen(e.x+(vx/620)*dashDistance,e.y+(vy/620)*dashDistance);
+        c.save();c.lineCap='round';
+        // 돌진 경로 전체를 반투명한 붉은 띠와 점선으로 보여준다.
+        c.globalAlpha=.22;c.strokeStyle='#ff1f38';c.lineWidth=e.r*2+14;
+        c.beginPath();c.moveTo(s.x,s.y);c.lineTo(end.x,end.y);c.stroke();
+        c.globalAlpha=.95;c.strokeStyle='#ff334b';c.lineWidth=2.5;c.setLineDash([10,7]);
+        c.beginPath();c.moveTo(s.x,s.y);c.lineTo(end.x,end.y);c.stroke();c.setLineDash([]);
+        c.globalAlpha=.26;c.fillStyle='#ff243d';
+        c.beginPath();c.arc(end.x,end.y,e.r+9,0,Math.PI*2);c.fill();
+        c.globalAlpha=.95;c.strokeStyle='#ff334b';c.lineWidth=2;
+        c.beginPath();c.arc(end.x,end.y,e.r+9,0,Math.PI*2);c.stroke();
+        c.globalAlpha=.9;c.beginPath();c.arc(s.x,s.y,e.r+8+Math.sin(e.animTime*18)*3,0,Math.PI*2);c.stroke();
+        c.restore();
       }
       this.drawEnemySprite(e,s.x,s.y);
     }
@@ -852,8 +920,15 @@ const Game = {
       c.fillStyle='#2e7942';c.fillRect(-2,5,4,4);
       c.restore();
     }
+    // 피격 시 실제 좌표는 유지하고 스프라이트만 여러 번 좌우로 흔들어 피격을 표시한다.
+    const shakeDuration=p.hitShakeDuration||.34;
+    const shakeRemaining=p.hitShakeTimer||0;
+    const shakeProgress=shakeDuration>0?Math.max(0,Math.min(1,shakeRemaining/shakeDuration)):0;
+    const shakeAge=shakeDuration-shakeRemaining;
+    const shakeX=Math.sin(shakeAge*Math.PI*2*14)*3.4*shakeProgress;
+    const shakeY=Math.sin(shakeAge*Math.PI*2*28)*.8*shakeProgress;
     // 캐릭터 A: 잎 후드와 탐험가 복장의 픽셀 스프라이트
-    Characters.draw(c,px,py,p,this.elapsed);
+    Characters.draw(c,px+shakeX,py+shakeY,p,this.elapsed);
 
     // 붉은 픽셀 파티클은 월드 좌표로 이동해 카메라와 함께 자연스럽게 보인다.
     for(const particle of this.particles){
@@ -865,7 +940,7 @@ const Game = {
     c.globalAlpha=1;
 
     // 캐릭터 바로 위에 표시되는 픽셀 스타일 초록색 체력 바
-    const hpW=44,hpH=7,hpX=Math.round(px-hpW/2),hpY=Math.round(py-p.r-15);
+    const hpW=44,hpH=7,hpX=Math.round(px+shakeX-hpW/2),hpY=Math.round(py+shakeY-p.r-15);
     c.fillStyle='#17231d';c.fillRect(hpX-2,hpY-2,hpW+4,hpH+4);
     c.fillStyle='#e8f4e5';c.fillRect(hpX,hpY,hpW,hpH);
     c.fillStyle='#45d66f';c.fillRect(hpX,hpY,Math.max(0,hpW*(p.hp/p.maxHp)),hpH);
