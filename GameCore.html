@@ -109,6 +109,13 @@ const Game = {
     p.x+=dx/len*p.speed*dt;p.y+=dy/len*p.speed*dt;
     p.x=Math.max(p.r,Math.min(this.worldWidth-p.r,p.x));
     p.y=Math.max(p.r,Math.min(this.worldHeight-p.r,p.y));
+    // 촛대와 횃불은 공격뿐 아니라 플레이어가 직접 부딪혀도 즉시 부서진다.
+    for(let i=this.lightSources.length-1;i>=0;i--){
+      const source=this.lightSources[i];
+      if(Math.hypot(source.x-p.x,source.y-p.y)<=p.r+source.r){
+        this.damageLightSource(source,1);
+      }
+    }
   },
   updateCamera(){
     const p=this.player;
@@ -255,14 +262,14 @@ const Game = {
           // 길쭉한 칼날의 중심선 구간과 적 사이의 최단 거리를 판정한다.
           const speed=Math.hypot(b.vx,b.vy)||1;
           // 칼날의 긴 축을 이동 방향에서 90도 돌려, 가로로 넓게 베는 형태로 판정한다.
-          const ux=-b.vy/speed,uy=b.vx/speed;
-          const rx=b.vx/speed,ry=b.vy/speed;
-          const halfLength=(b.length||130)*0.46;
+          const ux=b.vx/speed,uy=b.vy/speed;
+          const px=-uy,py=ux;
+          const halfLength=(b.length||170)*0.5;
           const along=Math.max(-halfLength,Math.min(halfLength,(e.x-b.x)*ux+(e.y-b.y)*uy));
           const t=along/halfLength;
-          const bend=-(b.curve||25)*(1-t*t);
-          const nearestX=b.x+ux*along+rx*bend,nearestY=b.y+uy*along+ry*bend;
-          hit=Math.hypot(e.x-nearestX,e.y-nearestY)<e.r+(b.thickness||20)*0.48;
+          const bend=-(b.curve||16)*(1-t*t);
+          const nearestX=b.x+ux*along+px*bend,nearestY=b.y+uy*along+py*bend;
+          hit=Math.hypot(e.x-nearestX,e.y-nearestY)<e.r+(b.thickness||28)*0.5;
         }else{
           hit=Math.hypot(e.x-b.x,e.y-b.y)<e.r+b.r;
         }
@@ -715,37 +722,33 @@ const Game = {
         c.strokeStyle='#e2fcff';c.lineWidth=Math.max(2,thickness*0.1);c.stroke();
         c.restore();
       }else if(b.kind==='wind'){
-        // 검을 휘둘렀을 때 검 끝에서 뻗어나가는 초승달형 바람의 참격.
-        // 모양은 호 형태지만 투사체 자체는 바라보는 방향으로 직진한다.
-        const length=b.length||130,thickness=b.thickness||22,curve=b.curve||25;
+        // 진행 방향을 따라 가로로 길게 펼쳐지는 납작한 초승달형 바람 참격.
+        const length=b.length||170,thickness=b.thickness||28,curve=b.curve||16;
         c.save();
         c.translate(Math.round(s.x),Math.round(s.y));
         c.rotate(Math.atan2(b.vy,b.vx));
         c.lineCap='round';c.lineJoin='round';
-        // 바람의 잔상
-        c.globalAlpha=.23;
-        c.strokeStyle='#52dff2';c.lineWidth=thickness*1.9;
-        c.beginPath();c.moveTo(-length*.52,5);c.quadraticCurveTo(-length*.12,-curve-8,length*.48,-thickness*.2);c.stroke();
-        c.globalAlpha=.95;
-        // 큼직한 초승달형 바람 칼날
+        c.globalAlpha=.2;
+        c.strokeStyle='#52dff2';c.lineWidth=thickness*1.65;
+        c.beginPath();c.moveTo(-length*.56,4);c.quadraticCurveTo(-length*.12,-curve-5,length*.52,-thickness*.12);c.stroke();
+        c.globalAlpha=.97;
         c.beginPath();
-        c.moveTo(-length*.5,thickness*.22);
-        c.quadraticCurveTo(-length*.16,-curve-thickness*.7,length*.48,-thickness*.18);
-        c.quadraticCurveTo(length*.2,-curve+thickness*.85,-length*.5,thickness*.22);
+        c.moveTo(-length*.5,thickness*.18);
+        c.quadraticCurveTo(-length*.13,-curve-thickness*.55,length*.5,-thickness*.12);
+        c.quadraticCurveTo(length*.18,-curve+thickness*.72,-length*.5,thickness*.18);
         c.closePath();
         c.fillStyle='#246c8b';c.fill();
-        c.strokeStyle='#73e5f2';c.lineWidth=Math.max(2,thickness*.12);c.stroke();
-        // 내부의 밝은 바람 결
-        c.globalAlpha=.9;
+        c.strokeStyle='#73e5f2';c.lineWidth=Math.max(2,thickness*.1);c.stroke();
+        c.globalAlpha=.94;
         c.beginPath();
-        c.moveTo(-length*.37,0);
-        c.quadraticCurveTo(-length*.08,-curve-thickness*.28,length*.34,-thickness*.13);
-        c.strokeStyle='#c9fbff';c.lineWidth=Math.max(2,thickness*.2);c.stroke();
-        // 칼날 뒤쪽으로 흩어지는 바람의 짧은 선
-        c.globalAlpha=.62;c.strokeStyle='#8debf4';c.lineWidth=Math.max(1.5,thickness*.09);
+        c.moveTo(-length*.38,0);
+        c.quadraticCurveTo(-length*.08,-curve-thickness*.2,length*.37,-thickness*.1);
+        c.strokeStyle='#d8fcff';c.lineWidth=Math.max(2,thickness*.16);c.stroke();
+        c.globalAlpha=.68;c.strokeStyle='#8debf4';c.lineWidth=Math.max(1.5,thickness*.07);
         for(let k=0;k<3;k++){
-          const yy=(k-1)*thickness*.48;
-          c.beginPath();c.moveTo(-length*.62,yy+5);c.quadraticCurveTo(-length*.38,yy-curve*.35,-length*.12,yy-curve*.12);c.stroke();
+          const yy=(k-1)*thickness*.4;
+          c.beginPath();c.moveTo(-length*.63,yy+4);
+          c.quadraticCurveTo(-length*.36,yy-curve*.28,-length*.1,yy-curve*.08);c.stroke();
         }
         c.restore();
       }else if(b.kind==='burst'){
