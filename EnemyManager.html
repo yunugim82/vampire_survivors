@@ -86,7 +86,7 @@ const Enemies = {
         e.x+=(dx/d+(-dy/d)*side)*e.speed*speedScale*dt;
         e.y+=(dy/d+(dx/d)*side)*e.speed*speedScale*dt;
       }else if(e.type==='spore'){
-        // 포자 적은 일정 거리를 유지하며 옆으로 움직이고 세 갈래 포자를 발사한다.
+        // 포자는 거리를 유지하며 움직인 뒤, 한 번에 하나의 포자를 포물선으로 투척한다.
         if(d>290)this.moveToward(e,dx,dy,d,dt,speedScale);
         else if(d<205)this.moveToward(e,-dx,-dy,d,dt,speedScale);
         else{
@@ -96,26 +96,27 @@ const Enemies = {
         }
         e.shootCooldown-=dt;
         if(d<500&&e.shootCooldown<=0){
-          const base=Math.atan2(dy,dx),shotSpeed=205;
-          for(let n=-1;n<=1;n++){
-            const a=base+n*.20;
-            Game.enemyShots.push({
-              x:e.x,y:e.y,vx:Math.cos(a)*shotSpeed,vy:Math.sin(a)*shotSpeed,
-              r:5,damage:e.damage,life:3.2
-            });
-          }
-          e.shootCooldown=Math.max(1.65,2.5-Game.elapsed*.0015);
+          const targetX=p.x,targetY=p.y;
+          const targetDx=targetX-e.x,targetDy=targetY-e.y;
+          const distance=Math.hypot(targetDx,targetDy)||1;
+          const flightTime=Math.max(.78,Math.min(1.2,distance/420));
+          const gravity=1000;
+          Game.enemyShots.push({
+            kind:'sporeToss',
+            x:e.x,y:e.y,
+            vx:targetDx/flightTime,vy:targetDy/flightTime,
+            z:0,vz:gravity*flightTime*.5,gravity,
+            age:0,flightTime,targetX,targetY,
+            blastRadius:42,r:7,damage:e.damage,life:flightTime
+          });
+          e.shootCooldown=Math.max(2.35,3.3-Game.elapsed*.0012);
         }
       }else if(e.type==='charger'){
         e.chargeCooldown-=dt;
         if(e.chargeState==='windup'){
           e.chargeTimer-=dt;
           if(e.chargeTimer<=0){
-            const tx=(e.chargeTargetX===undefined?p.x:e.chargeTargetX)-e.x;
-            const ty=(e.chargeTargetY===undefined?p.y:e.chargeTargetY)-e.y;
-            const len=Math.hypot(tx,ty)||1;
-            e.chargeVX=tx/len*620;e.chargeVY=ty/len*620;
-            e.chargeState='dash';e.chargeTimer=.42;
+            e.chargeState='dash';e.chargeTimer=e.chargeDuration||.42;
           }
         }else if(e.chargeState==='dash'){
           e.x+=e.chargeVX*dt;e.y+=e.chargeVY*dt;
@@ -128,6 +129,12 @@ const Enemies = {
           this.moveToward(e,dx,dy,d,dt,speedScale);
           if(d<430&&e.chargeCooldown<=0){
             e.chargeTargetX=p.x;e.chargeTargetY=p.y;
+            const aimX=e.chargeTargetX-e.x,aimY=e.chargeTargetY-e.y;
+            const aimLength=Math.hypot(aimX,aimY)||1;
+            e.chargeDuration=.42;
+            e.chargeDistance=620*e.chargeDuration;
+            e.chargeVX=aimX/aimLength*620;
+            e.chargeVY=aimY/aimLength*620;
             e.chargeState='windup';e.chargeTimer=.62;
           }
         }
