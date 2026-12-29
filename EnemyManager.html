@@ -54,7 +54,7 @@ const Enemies = {
     return table[table.length-1][0];
   },
   spawnBoss(id){
-    if(Game.enemies.some(enemy=>enemy.isBoss&&enemy.hp>0))return;
+    // 예정된 5·10·15분 보스는 이전 보스가 남아 있어도 각각 등장한다.
     const definitions={
       warden:{type:'bossWarden',name:'고목의 파수꾼',radius:43,hp:100,speed:28,damage:24,tier:1},
       sporeLord:{type:'bossSpore',name:'심연의 포자 군주',radius:47,hp:190,speed:34,damage:22,tier:2},
