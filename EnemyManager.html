@@ -1,31 +1,86 @@
 <script>
 const Enemies = {
+  eventSchedule:[
+    {at:60,id:'redChasers',title:'붉은 추격대',sub:'빠른 추격자들이 무리를 지어 몰려옵니다.',types:['runner'],duration:20},
+    {at:120,id:'mistTide',title:'안개 정령의 물결',sub:'좌우로 흔들리는 정령들이 집중 출현합니다.',types:['wisp','runner'],duration:20},
+    {at:180,id:'ironMarch',title:'암석 수호대',sub:'골렘과 방패 수호자가 전선을 압박합니다.',types:['golem','guardian'],duration:22},
+    {at:240,id:'chargeBreak',title:'돌진 돌파대',sub:'폭탄벌레와 돌진병이 한꺼번에 밀려옵니다.',types:['charger','bomber'],duration:20},
+    {at:300,id:'wardenArrival',title:'미니 보스 출현',sub:'고목의 파수꾼이 숲의 길을 막아섭니다.',types:['golem','guardian'],duration:26,boss:'warden'},
+    {at:390,id:'sporeBloom',title:'포자 확산',sub:'포자 투척병과 치유 개체가 몰려옵니다.',types:['spore','healer'],duration:22},
+    {at:480,id:'stoneWall',title:'철갑 방진',sub:'방패 수호자와 골렘이 진형을 이루었습니다.',types:['guardian','golem'],duration:22},
+    {at:540,id:'volatileRush',title:'폭주 습격',sub:'돌진병과 폭탄벌레의 공세가 시작됩니다.',types:['charger','bomber'],duration:22},
+    {at:600,id:'sporeLord',title:'미니 보스 출현',sub:'심연의 포자 군주가 전장을 뒤덮으려 합니다.',types:['spore','healer'],duration:26,boss:'sporeLord'},
+    {at:720,id:'wispAmbush',title:'황혼 정령 매복',sub:'정령과 폭탄벌레가 사방에서 포위합니다.',types:['wisp','bomber'],duration:22},
+    {at:840,id:'lastGuard',title:'최후의 수호대',sub:'돌진병과 방패 수호자가 길을 차단합니다.',types:['guardian','charger','healer'],duration:24},
+    {at:900,id:'duskHeart',title:'최종 보스 출현',sub:'황혼의 심장이 깨어났습니다. 마지막 시련이 시작됩니다.',types:['guardian','charger'],duration:30,boss:'duskHeart'}
+  ],
   getSpawnInterval(elapsed){
-    return Math.max(.29,1.05-Math.min(elapsed,210)*.0036);
+    const base=Math.max(.29,1.05-Math.min(elapsed,210)*.0036);
+    return Game.activeWave?Math.max(.2,base*.76):base;
+  },
+  updateDirector(dt){
+    if(Game.activeWave&&Game.elapsed>=Game.activeWave.endAt)Game.activeWave=null;
+    const event=this.eventSchedule[Game.waveEventIndex];
+    if(!event||Game.elapsed<event.at)return;
+    Game.waveEventIndex++;
+    Game.activeWave={id:event.id,types:event.types.slice(),endAt:Game.elapsed+event.duration};
+    Game.waveNotice=event.title;Game.waveNoticeSub=event.sub;
+    Game.waveNoticeTimer=event.boss?5.2:3.8;
+    if(event.boss)this.spawnBoss(event.boss);
   },
   chooseType(elapsed){
+    const active=Game.activeWave&&Game.activeWave.types;
+    if(active&&active.length)return active[Math.floor(Math.random()*active.length)];
     let table;
     if(elapsed<60){
       table=[['slime',100]];
     }else if(elapsed<120){
-      table=[['slime',72],['runner',28]];
+      table=[['slime',68],['runner',32]];
     }else if(elapsed<180){
-      table=[['slime',54],['runner',25],['wisp',21]];
-    }else if(elapsed<240){
-      table=[['slime',35],['runner',20],['wisp',16],['golem',17],['spore',12]];
+      table=[['slime',42],['runner',32],['wisp',26]];
     }else if(elapsed<300){
-      table=[['slime',27],['runner',17],['wisp',13],['golem',15],['spore',13],['bomber',7],['charger',8]];
-    }else if(elapsed<360){
-      table=[['slime',22],['runner',15],['wisp',11],['golem',14],['spore',12],['bomber',9],['charger',8],['guardian',5],['healer',4]];
+      table=[['slime',22],['runner',18],['wisp',17],['golem',16],['spore',12],['bomber',8],['charger',7]];
+    }else if(elapsed<420){
+      table=[['slime',8],['runner',15],['wisp',13],['golem',19],['spore',14],['bomber',11],['charger',11],['guardian',6],['healer',3]];
+    }else if(elapsed<600){
+      table=[['slime',2],['runner',9],['wisp',12],['golem',20],['spore',14],['bomber',12],['charger',14],['guardian',11],['healer',6]];
+    }else if(elapsed<900){
+      table=[['runner',5],['wisp',11],['golem',20],['spore',14],['bomber',13],['charger',16],['guardian',13],['healer',8]];
     }else{
-      table=[['slime',18],['runner',14],['wisp',10],['golem',13],['spore',11],['bomber',10],['charger',10],['guardian',8],['healer',6]];
+      table=[['wisp',10],['golem',18],['spore',13],['bomber',14],['charger',17],['guardian',16],['healer',12]];
     }
-    let roll=Math.random()*100;
-    for(const [type,weight] of table){
-      roll-=weight;
-      if(roll<0)return type;
-    }
-    return 'slime';
+    let roll=Math.random()*table.reduce((sum,item)=>sum+item[1],0);
+    for(const [type,weight] of table){roll-=weight;if(roll<0)return type;}
+    return table[table.length-1][0];
+  },
+  spawnBoss(id){
+    if(Game.enemies.some(enemy=>enemy.isBoss&&enemy.hp>0))return;
+    const definitions={
+      warden:{type:'bossWarden',name:'고목의 파수꾼',radius:43,hp:100,speed:28,damage:24,tier:1},
+      sporeLord:{type:'bossSpore',name:'심연의 포자 군주',radius:47,hp:190,speed:34,damage:22,tier:2},
+      duskHeart:{type:'bossDusk',name:'황혼의 심장',radius:55,hp:340,speed:42,damage:28,tier:3}
+    };
+    const def=definitions[id];if(!def)return;
+    const p=Game.player,angle=Math.random()*Math.PI*2,distance=420+Math.random()*100;
+    const x=Math.max(def.radius,Math.min(Game.worldWidth-def.radius,p.x+Math.cos(angle)*distance));
+    const y=Math.max(def.radius,Math.min(Game.worldHeight-def.radius,p.y+Math.sin(angle)*distance));
+    const scale=1+Math.floor(Game.elapsed/300)*.08,hp=Math.round(def.hp*scale);
+    Game.enemies.push({
+      x,y,type:def.type,r:def.radius,hp,maxHp:hp,speed:def.speed,damage:def.damage,
+      color:'#ffffff',dead:false,isBoss:true,bossTier:def.tier,bossName:def.name,
+      knockbackResist:.04,phase:Math.random()*Math.PI*2,animTime:0,
+      slowTimer:0,slowFactor:1,leafCooldown:0,knockbackX:0,knockbackY:0,
+      bossAttackClock:1.7,bossPhase:1,shieldActive:false
+    });
+  },
+  throwBossSpore(enemy,targetX,targetY,damage,radius,flightTime=1.05){
+    const dx=targetX-enemy.x,dy=targetY-enemy.y,gravity=1000;
+    Game.enemyShots.push({
+      kind:'sporeToss',bossTier:enemy.bossTier,
+      x:enemy.x,y:enemy.y,vx:dx/flightTime,vy:dy/flightTime,
+      z:0,vz:gravity*flightTime*.5,gravity,age:0,flightTime,
+      targetX,targetY,blastRadius:radius,r:9,damage,life:flightTime
+    });
   },
   spawn(){
     if(Game.enemies.length>=100)return;
@@ -52,7 +107,7 @@ const Enemies = {
       maxHp:Math.ceil(stats.hp*difficulty),speed:stats.speed,
       damage:stats.damage,color:'#ffffff',dead:false,
       phase:Math.random()*Math.PI*2,shootCooldown:.8+Math.random()*.8,
-      animTime:Math.random()*6,slowTimer:0,slowFactor:1,leafCooldown:0,
+      animTime:Math.random()*6,slowTimer:0,slowFactor:1,leafCooldown:0,isBoss:false,
       knockbackX:0,knockbackY:0,
       chargeState:'approach',chargeCooldown:1.7+Math.random()*1.8,
       chargeTimer:0,chargeVX:0,chargeVY:0,recoverTimer:0,
@@ -81,7 +136,43 @@ const Enemies = {
       e.phase+=dt*(e.type==='wisp'?4.8:2.2);
       e.animTime+=dt;
 
-      if(e.type==='wisp'){
+      if(e.isBoss){
+        e.bossAttackClock-=dt;
+        if(e.type==='bossWarden'){
+          if(d>118)this.moveToward(e,dx,dy,d,dt,speedScale*.7);
+          if(d<560&&e.bossAttackClock<=0){
+            e.bossAttackClock=3.9;
+            Game.bossWarnings.push({x:p.x,y:p.y,radius:116,life:1.05,maxLife:1.05,damage:e.damage*1.25});
+          }
+        }else if(e.type==='bossSpore'){
+          if(d>350)this.moveToward(e,dx,dy,d,dt,speedScale);
+          else if(d<235)this.moveToward(e,-dx,-dy,d,dt,speedScale*.85);
+          else{
+            const side=Math.sin(e.phase*1.2);
+            e.x+=(-dy/d)*side*e.speed*.55*dt;
+            e.y+=(dx/d)*side*e.speed*.55*dt;
+          }
+          if(e.bossAttackClock<=0){
+            e.bossAttackClock=3.25;
+            this.throwBossSpore(e,p.x,p.y,e.damage*1.25,78,1.12);
+          }
+        }else if(e.type==='bossDusk'){
+          const ratio=e.hp/e.maxHp;
+          e.bossPhase=ratio<.32?3:(ratio<.68?2:1);
+          const movementScale=e.bossPhase===3?1.35:(e.bossPhase===2?1.12:.85);
+          if(d>245)this.moveToward(e,dx,dy,d,dt,speedScale*movementScale);
+          else if(d<175)this.moveToward(e,-dx,-dy,d,dt,speedScale*.65);
+          if(e.bossAttackClock<=0){
+            e.bossAttackClock=e.bossPhase===3?2.35:(e.bossPhase===2?2.8:3.35);
+            const count=e.bossPhase===3?3:(e.bossPhase===2?2:1);
+            for(let n=0;n<count;n++){
+              const offset=(n-(count-1)/2)*92;
+              const targetX=p.x+offset,targetY=p.y+(n%2===0?-42:42);
+              this.throwBossSpore(e,targetX,targetY,e.damage*(e.bossPhase===3?1.15:1),e.bossPhase===3?66:58,1.0);
+            }
+          }
+        }
+      }else if(e.type==='wisp'){
         const side=Math.sin(e.phase)*.62;
         e.x+=(dx/d+(-dy/d)*side)*e.speed*speedScale*dt;
         e.y+=(dy/d+(dx/d)*side)*e.speed*speedScale*dt;
@@ -204,6 +295,17 @@ const Enemies = {
   kill(e){
     if(e.dead)return;
     e.dead=true;Game.kills++;
+    if(e.isBoss){
+      const bossXP=e.bossTier===3?48:(e.bossTier===2?28:18);
+      Game.gems.push({x:e.x,y:e.y,r:14,value:bossXP,magnetized:false});
+      Game.pickups.push({type:'meat',x:e.x+24,y:e.y,r:10});
+      Game.waveNotice=e.bossName+' 격파!';
+      Game.waveNoticeSub='강력한 경험치 수정과 회복 아이템을 획득했습니다.';
+      Game.waveNoticeTimer=4.5;
+      if(e.bossTier===3)Game.finalBossDefeated=true;
+      Skills.onKill();
+      return;
+    }
     const strongTypes=['golem','spore','bomber','charger','guardian'];
     const redGem=e.type==='golem'||e.type==='guardian'||(strongTypes.includes(e.type)&&Math.random()<0.62);
     const xpValue=redGem?8:1;
