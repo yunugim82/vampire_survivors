@@ -193,6 +193,12 @@ const Skills = {
     const leafLv=this.level('leaf');
     if(leafLv){
       const leaves=this.leafPositions();
+      for(const source of Game.lightSources){
+        source.leafCooldown=Math.max(0,(source.leafCooldown||0)-dt);
+        if(source.leafCooldown<=0&&leaves.some(l=>Math.hypot(source.x-l.x,source.y-l.y)<source.r+12)){
+          Game.damageLightSource(source,1.15);source.leafCooldown=.65;
+        }
+      }
       for(const e of Game.enemies){
         if(e.hp<=0)continue;
         e.leafCooldown=Math.max(0,(e.leafCooldown||0)-dt);
@@ -212,6 +218,7 @@ const Skills = {
       if(Game.flowerClock>=interval){
         Game.flowerClock=0;
         const radius=112+flowerLv*9;
+        Game.damageLightSourcesInRadius(p.x,p.y,radius,2.4);
         for(const e of Game.enemies){
           if(e.hp>0&&Math.hypot(e.x-p.x,e.y-p.y)<=radius){
             Game.damageEnemy(e,p.damage*(1.35+flowerLv*0.22),p.x,p.y,0.85);
