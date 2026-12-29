@@ -151,7 +151,7 @@ const Skills = {
       p.hp=Math.min(p.maxHp,p.hp+regenPerSecond*dt);
     }
 
-    // 예약된 바람 칼날을 일정 간격으로 발사한다. 칼날은 호 모양을 유지한 채 진행 방향으로 날아간다.
+    // 예약된 바람 칼날은 검을 휘둘러 만든 호 모양의 바람 참격으로, 플레이어가 바라보는 방향으로 직진한다.
     for(let i=Game.windQueue.length-1;i>=0;i--){
       const shot=Game.windQueue[i];
       shot.delay-=dt;
@@ -242,15 +242,14 @@ const Skills = {
     if(windLv){
       Game.windClock+=dt;
       const interval=Math.max(1.35,3.0-(windLv-1)*0.24);
-      const windTarget=this.nearestTarget();
-      if(windTarget&&Game.windClock>=interval){
+      if(Game.enemies.some(e=>e.hp>0)&&Game.windClock>=interval){
         Game.windClock=0;
-        const angle=Math.atan2(windTarget.y-p.y,windTarget.x-p.x);
+        const angle=p.facingAngle===undefined?Math.PI/2:p.facingAngle;
         const waves=windLv>=4?3:2;
         const bladesPerWave=Math.min(3,1+Math.floor((windLv-1)/2));
         for(let wave=0;wave<waves;wave++){
           Game.windQueue.push({
-            delay:wave*0.17,angle,
+            delay:wave*0.17,angle,level:windLv,
             count:bladesPerWave,
             damage:p.damage*(0.62+windLv*0.10),
             pierce:5+windLv*2,
