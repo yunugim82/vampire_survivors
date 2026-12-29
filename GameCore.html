@@ -3,7 +3,8 @@ const Game = {
   canvas:null, ctx:null, width:960, height:600, running:false, paused:false,
   worldWidth:10000, worldHeight:7500, camera:{x:0,y:0},
   lastTime:0, elapsed:0, kills:0, level:1, xp:0, xpNeed:5,
-  player:null, enemies:[], gems:[], pickups:[], lightSources:[], projectiles:[], enemyShots:[], particles:[], damageTexts:[], areaEffects:[], fireZones:[], traps:[], windQueue:[], projectileSerial:1,
+  player:null, enemies:[], gems:[], pickups:[], lightSources:[], projectiles:[], enemyShots:[], particles:[], damageTexts:[], areaEffects:[], bossWarnings:[], fireZones:[], traps:[], windQueue:[], projectileSerial:1,
+  waveEventIndex:0, activeWave:null, waveNotice:'', waveNoticeSub:'', waveNoticeTimer:0, finalBossDefeated:false,
   keys:{}, spawnClock:0, attackClock:0, invuln:0, flowerClock:0, windClock:0, burstClock:0, molotovClock:0, spiritClock:0, trapClock:0, lightSpawnClock:0,
   init(){
     this.canvas=document.getElementById('gameCanvas');
@@ -14,7 +15,8 @@ const Game = {
   },
   reset(){
     this.elapsed=0;this.kills=0;this.level=1;this.xp=0;this.xpNeed=5;
-    this.enemies=[];this.gems=[];this.pickups=[];this.lightSources=[];this.projectiles=[];this.enemyShots=[];this.particles=[];this.damageTexts=[];this.areaEffects=[];this.fireZones=[];this.traps=[];this.windQueue=[];
+    this.enemies=[];this.gems=[];this.pickups=[];this.lightSources=[];this.projectiles=[];this.enemyShots=[];this.particles=[];this.damageTexts=[];this.areaEffects=[];this.bossWarnings=[];this.fireZones=[];this.traps=[];this.windQueue=[];
+    this.waveEventIndex=0;this.activeWave=null;this.waveNotice='';this.waveNoticeSub='';this.waveNoticeTimer=0;this.finalBossDefeated=false;
     this.spawnClock=0;this.attackClock=0;this.invuln=0;this.flowerClock=0;this.windClock=0;this.burstClock=0;this.molotovClock=0;this.spiritClock=0;this.trapClock=0;this.lightSpawnClock=0;this.projectileSerial=1;this.paused=false;
     this.player=Characters.create('A');
     this.keys={};this.updateCamera();UI.update();this.draw();
@@ -86,7 +88,9 @@ const Game = {
     this.elapsed+=dt;this.invuln=Math.max(0,this.invuln-dt);
     if(this.player&&this.player.hitShakeTimer>0)this.player.hitShakeTimer=Math.max(0,this.player.hitShakeTimer-dt);
     this.updatePlayer(dt);this.updateCamera();this.updateLightSources(dt);
-    Enemies.update(dt);Skills.update(dt);this.updateProjectiles(dt);this.updateFireZones(dt);this.updateEnemyShots(dt);this.updateTraps(dt);this.updateGems(dt);this.updatePickups(dt);this.updateParticles(dt);this.updateDamageTexts(dt);
+    if(this.waveNoticeTimer>0)this.waveNoticeTimer=Math.max(0,this.waveNoticeTimer-dt);
+    Enemies.updateDirector(dt);
+    Enemies.update(dt);this.updateBossWarnings(dt);Skills.update(dt);this.updateProjectiles(dt);this.updateFireZones(dt);this.updateEnemyShots(dt);this.updateTraps(dt);this.updateGems(dt);this.updatePickups(dt);this.updateParticles(dt);this.updateDamageTexts(dt);
     // 생존 시간이 길어질수록 생성 간격이 짧아지고, 후반에는 한 번에 여러 적이 등장한다.
     this.spawnClock+=dt;
     const spawnInterval=Enemies.getSpawnInterval(this.elapsed);
@@ -366,6 +370,17 @@ const Game = {
       }
     }
   },
+  updateBossWarnings(dt){
+    const p=this.player;
+    for(let i=this.bossWarnings.length-1;i>=0;i--){
+      const warning=this.bossWarnings[i];
+      warning.life-=dt;
+      if(warning.life>0)continue;
+      if(Math.hypot(p.x-warning.x,p.y-warning.y)<=warning.radius+p.r)this.damagePlayer(warning.damage);
+      this.areaEffects.push({x:warning.x,y:warning.y,radius:warning.radius,life:.3,maxLife:.3,color:'#ff4653'});
+      this.bossWarnings.splice(i,1);
+    }
+  },
   updateGems(dt){
     const p=this.player;
     for(let i=this.gems.length-1;i>=0;i--){
@@ -517,7 +532,45 @@ const Game = {
     const shadow=()=>px(-7,7,14,3,'#31533a');
     shadow();
 
-    if(e.type==='slime'){
+    if(e.type==='bossWarden'){
+      // 고목의 파수꾼: 넓은 나무 어깨, 뿌리 다리, 가지 뿔과 초록 핵.
+      px(-12,-7,24,18,'#38291f');px(-10,-12,20,17,'#67452d');
+      px(-8,-15,16,12,'#8a6038');px(-6,-18,12,7,'#ad7a43');
+      px(-14,-10,5,15,'#563a29');px(9,-10,5,15,'#563a29');
+      px(-19,-17,7,3,'#4a3327');px(-23,-23,5,7,'#795331');
+      px(12,-17,7,3,'#4a3327');px(18,-24,5,8,'#795331');
+      px(-7,-6,4,4,'#a9e46b');px(4,-6,4,4,'#a9e46b');
+      px(-5,-5,2,3,'#e6ff9e');px(6,-5,2,3,'#e6ff9e');
+      px(-4,1,8,5,'#392b24');px(-2,3,4,2,'#d4a25e');
+      px(-14,8,8,5,'#4b3324');px(6,8,8,5,'#4b3324');
+      px(-18,11,10,4,'#735032');px(8,11,10,4,'#735032');
+      px(-3,-13,3,8,'#5eaf55');px(3,-17,3,9,'#73c85a');
+    }else if(e.type==='bossSpore'){
+      // 포자 군주: 거대한 보라색 갓과 층층이 겹친 아가미, 빛나는 포자 장식.
+      px(-13,-4,26,19,'#332b45');px(-11,-11,22,17,'#72509b');
+      px(-18,-8,36,8,'#50316f');px(-15,-14,30,7,'#9a65bf');
+      px(-10,-19,20,7,'#bd81d7');px(-6,-22,12,5,'#d6a2e8');
+      px(-20,-7,7,8,'#693f91');px(13,-7,7,8,'#693f91');
+      px(-8,-2,5,6,'#efe0ff');px(4,-2,5,6,'#efe0ff');
+      px(-6,0,2,3,'#302441');px(6,0,2,3,'#302441');
+      px(-5,7,10,4,'#4b345f');px(-3,10,6,4,'#30283f');
+      px(-23,-17,5,5,'#d69cff');px(18,-18,5,5,'#f1c1ff');
+      px(-17,-24,4,4,'#a5e7f1');px(14,-25,4,4,'#a5e7f1');
+      px(-3,-20,6,3,'#f2d5ff');
+    }else if(e.type==='bossDusk'){
+      // 황혼의 심장: 검은 갑주, 뾰족한 왕관과 청록빛 핵.
+      px(-15,-9,30,23,'#20263c');px(-12,-16,24,17,'#39344f');
+      px(-9,-21,18,8,'#51405d');px(-6,-24,5,8,'#30263f');
+      px(2,-25,5,9,'#30263f');px(10,-22,5,8,'#30263f');
+      px(-20,-10,7,17,'#2e344a');px(14,-10,7,17,'#2e344a');
+      px(-16,3,9,10,'#4e344f');px(7,3,9,10,'#4e344f');
+      px(-7,-7,5,4,'#e96b8d');px(4,-7,5,4,'#e96b8d');
+      px(-4,-5,2,3,'#fff0c2');px(6,-5,2,3,'#fff0c2');
+      px(-7,1,14,9,'#166c78');px(-5,2,10,7,'#31b8b4');
+      px(-3,3,6,5,'#b6ffe5');px(-1,4,3,3,'#edfff2');
+      px(-22,-20,5,12,'#593a66');px(18,-20,5,12,'#593a66');
+      px(-13,13,8,5,'#28243a');px(5,13,8,5,'#28243a');
+    }else if(e.type==='slime'){
       px(-7,-2,14,8,'#28643e');px(-5,-6,10,5,'#28643e');
       px(-6,-2,12,7,'#55c65a');px(-4,-5,8,5,'#65d96a');
       px(-3,-4,3,2,'#a4f58b');px(2,-3,2,2,'#8ce978');
@@ -582,6 +635,44 @@ const Game = {
       px(-8,6,5,4,'#684c42');px(3,6,5,4,'#684c42');
       px(-2,-12,4,5,'#fff1a6');px(-1,-15,2,4,'#9ce6a0');
       px(-9,-8,3,4,'#82cf87');px(6,-8,3,4,'#82cf87');
+    }
+
+    // 종별 고유 장식층: 작은 실루엣에도 정체성이 읽히도록 색과 문양을 보강한다.
+    if(e.type==='slime'){
+      px(-2,-1,4,4,'#d9ff9a');px(-1,0,2,2,'#f6ffe0');
+      px(-8,-8,3,2,'#9bf17a');px(5,-9,3,2,'#9bf17a');
+    }else if(e.type==='runner'){
+      px(-9,-7,5,3,'#ffe08a');px(5,-7,5,3,'#ffe08a');
+      px(-11,2,4,7,'#6e293e');px(8,2,5,7,'#6e293e');
+    }else if(e.type==='golem'){
+      px(-2,-7,3,7,'#d7a66a');px(2,-4,3,7,'#d7a66a');
+      px(-6,5,4,2,'#b6e56b');px(3,4,4,2,'#b6e56b');
+    }else if(e.type==='wisp'){
+      c.save();c.globalAlpha=.48;c.strokeStyle='#8eeaff';c.lineWidth=2;
+      c.beginPath();c.arc(cx,cy,e.r*.82+Math.sin(e.animTime*5)*2,0,Math.PI*2);c.stroke();
+      c.fillStyle='#d8fbff';
+      for(let n=0;n<3;n++){
+        const a=e.animTime*2+n*Math.PI*2/3;
+        c.fillRect(Math.round(cx+Math.cos(a)*(e.r+5)-2),Math.round(cy+Math.sin(a)*(e.r+5)-2),4,4);
+      }
+      c.restore();
+    }else if(e.type==='spore'){
+      px(-7,-8,3,2,'#f4d6ff');px(4,-9,3,2,'#f4d6ff');px(-2,-13,4,2,'#e5b9f7');
+      px(-3,5,6,2,'#d69be4');
+    }else if(e.type==='bomber'){
+      c.save();c.globalAlpha=.28+.12*Math.sin(e.animTime*8);c.strokeStyle='#ffad55';c.lineWidth=2;
+      c.beginPath();c.arc(cx,cy,e.r+4,0,Math.PI*2);c.stroke();c.restore();
+      px(-2,-11,4,2,'#fff0a0');px(-1,-14,2,3,'#ffb347');
+    }else if(e.type==='charger'){
+      px(-10,-7,5,4,'#f7b65c');px(6,-7,5,4,'#f7b65c');
+      px(-4,-10,3,3,'#ffe6a2');px(2,-10,3,3,'#ffe6a2');
+    }else if(e.type==='guardian'){
+      px(-2,-11,4,5,'#e7f5ff');px(-1,-9,2,3,'#6dc8eb');
+      px(-14,-2,4,8,'#c9e9f5');px(11,-2,4,8,'#c9e9f5');
+    }else if(e.type==='healer'){
+      c.save();c.globalAlpha=.45;c.strokeStyle='#9be7a3';c.lineWidth=2;
+      c.beginPath();c.arc(cx,cy,e.r+5,0,Math.PI*2);c.stroke();c.restore();
+      px(-2,-16,4,3,'#fff4b0');px(-1,-17,2,5,'#baf5b5');
     }
   },
   draw(){
@@ -840,6 +931,18 @@ const Game = {
       c.fillStyle=effect.color||'#ffd17a';c.beginPath();c.arc(s.x,s.y,effect.radius*progress,0,Math.PI*2);c.fill();
       c.globalAlpha=1;
     }
+    // 보스 공격이 터질 위치를 미리 알려주는 붉은 경고 지대.
+    for(const warning of this.bossWarnings){
+      const mark=this.worldToScreen(warning.x,warning.y);
+      const pulse=.94+.06*Math.sin((warning.maxLife-warning.life)*18);
+      c.save();c.globalAlpha=.19;c.fillStyle='#ff263d';
+      c.beginPath();c.arc(mark.x,mark.y,warning.radius*pulse,0,Math.PI*2);c.fill();
+      c.globalAlpha=.95;c.strokeStyle='#ff3c4e';c.lineWidth=3;c.setLineDash([10,6]);
+      c.beginPath();c.arc(mark.x,mark.y,warning.radius*pulse,0,Math.PI*2);c.stroke();c.setLineDash([]);
+      c.globalAlpha=.85;c.lineWidth=2;
+      c.beginPath();c.moveTo(mark.x-11,mark.y);c.lineTo(mark.x+11,mark.y);
+      c.moveTo(mark.x,mark.y-11);c.lineTo(mark.x,mark.y+11);c.stroke();c.restore();
+    }
     // 포자 투석이 떨어질 지점을 미리 표시하는 붉은 착지 경고 원.
     for(const shot of this.enemyShots){
       if(shot.kind!=='sporeToss')continue;
@@ -876,6 +979,17 @@ const Game = {
     for(const e of this.enemies){
       const s=this.worldToScreen(e.x,e.y);
       if(s.x<-45||s.y<-45||s.x>this.width+45||s.y>this.height+45)continue;
+      if(e.isBoss){
+        const auraColor=e.type==='bossWarden'?'#9ddc64':(e.type==='bossSpore'?'#d49bea':'#55d9d0');
+        c.save();c.globalAlpha=.2+.08*Math.sin(e.animTime*3);
+        c.strokeStyle=auraColor;c.lineWidth=5;c.beginPath();c.arc(s.x,s.y,e.r+12+Math.sin(e.animTime*2)*3,0,Math.PI*2);c.stroke();
+        c.globalAlpha=.65;c.fillStyle=auraColor;
+        for(let n=0;n<4;n++){
+          const a=e.animTime*.7+n*Math.PI/2;
+          c.fillRect(Math.round(s.x+Math.cos(a)*(e.r+9)-3),Math.round(s.y+Math.sin(a)*(e.r+9)-3),6,6);
+        }
+        c.restore();
+      }
       if(e.type==='guardian'&&e.shieldActive){
         c.save();c.globalAlpha=.5;c.strokeStyle='#9edbff';c.lineWidth=3;c.beginPath();c.arc(s.x,s.y,e.r+7,0,Math.PI*2);c.stroke();c.restore();
       }
@@ -945,6 +1059,32 @@ const Game = {
     c.fillStyle='#e8f4e5';c.fillRect(hpX,hpY,hpW,hpH);
     c.fillStyle='#45d66f';c.fillRect(hpX,hpY,Math.max(0,hpW*(p.hp/p.maxHp)),hpH);
     c.fillStyle='#a8ffb8';c.fillRect(hpX,hpY,Math.max(0,hpW*(p.hp/p.maxHp)),2);
+
+    const boss=this.enemies.find(enemy=>enemy.isBoss&&enemy.hp>0);
+    if(boss){
+      const barW=Math.min(520,this.width*.62),barH=13,barX=(this.width-barW)/2,barY=20;
+      c.fillStyle='rgba(20,18,34,.88)';c.fillRect(barX-7,barY-15,barW+14,47);
+      c.fillStyle='#291e30';c.fillRect(barX,barY,barW,barH);
+      const bossColor=boss.type==='bossWarden'?'#8dbb4d':(boss.type==='bossSpore'?'#b47bd2':'#3cc4bb');
+      c.fillStyle=bossColor;c.fillRect(barX,barY,barW*Math.max(0,boss.hp/boss.maxHp),barH);
+      c.strokeStyle='#e6e4d4';c.lineWidth=2;c.strokeRect(barX,barY,barW,barH);
+      c.fillStyle='#fff4df';c.font='bold 15px "Courier New", monospace';c.textAlign='center';c.textBaseline='bottom';
+      c.fillText(boss.bossName||'BOSS',this.width/2,barY-3);
+    }
+    if(this.waveNoticeTimer>0&&this.waveNotice){
+      const fade=Math.min(1,this.waveNoticeTimer/.55);
+      const centerY=boss?70:74;
+      c.save();c.globalAlpha=fade;
+      c.fillStyle='rgba(22,18,32,.72)';c.fillRect(this.width*.2,centerY-25,this.width*.6,54);
+      c.textAlign='center';c.textBaseline='middle';
+      c.font='bold 21px "Courier New", monospace';c.fillStyle='#fff2d5';
+      c.fillText(this.waveNotice,this.width/2,centerY-6);
+      if(this.waveNoticeSub){
+        c.font='12px "Courier New", monospace';c.fillStyle='#ffd7a1';
+        c.fillText(this.waveNoticeSub,this.width/2,centerY+14);
+      }
+      c.restore();
+    }
   }
 };
 </script>
