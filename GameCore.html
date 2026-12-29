@@ -103,6 +103,8 @@ const Game = {
     if(this.keys.s||this.keys.arrowdown)dy++;
     if(this.keys.a||this.keys.arrowleft)dx--;
     if(this.keys.d||this.keys.arrowright)dx++;
+    if(dx!==0||dy!==0)p.facingAngle=Math.atan2(dy,dx);
+    if(p.facingAngle===undefined)p.facingAngle=Math.PI/2;
     const len=Math.hypot(dx,dy)||1;
     p.x+=dx/len*p.speed*dt;p.y+=dy/len*p.speed*dt;
     p.x=Math.max(p.r,Math.min(this.worldWidth-p.r,p.x));
@@ -122,21 +124,21 @@ const Game = {
       source.flash=Math.max(0,(source.flash||0)-dt);
     }
     this.lightSpawnClock+=dt;
-    if(this.lightSpawnClock>=1.35){
-      this.lightSpawnClock%=1.35;
-      if(this.lightSources.length<18){
+    if(this.lightSpawnClock>=18){
+      this.lightSpawnClock=0;
+      if(this.lightSources.length<3){
         for(let attempt=0;attempt<12;attempt++){
           const angle=Math.random()*Math.PI*2;
-          const distance=190+Math.random()*430;
+          const distance=260+Math.random()*620;
           const x=Math.max(40,Math.min(this.worldWidth-40,p.x+Math.cos(angle)*distance));
           const y=Math.max(40,Math.min(this.worldHeight-40,p.y+Math.sin(angle)*distance));
-          const spaced=this.lightSources.every(source=>Math.hypot(source.x-x,source.y-y)>115);
+          const spaced=this.lightSources.every(source=>Math.hypot(source.x-x,source.y-y)>360);
           if(!spaced)continue;
           const type=Math.random()<0.58?'candle':'torch';
           this.lightSources.push({
             x,y,type,r:type==='candle'?11:14,
-            hp:type==='candle'?2.2:3.2,
-            maxHp:type==='candle'?2.2:3.2,
+            hp:1,
+            maxHp:1,
             flicker:Math.random()*6,flash:0
           });
           break;
@@ -146,7 +148,8 @@ const Game = {
   },
   damageLightSource(source,amount=1){
     if(!source||source.hp<=0)return;
-    source.hp-=Math.max(0,Number(amount)||0);
+    // 광원은 어떤 공격이든 한 번 닿으면 즉시 파괴된다.
+    source.hp=0;
     source.flash=.16;
     for(let i=0;i<3;i++){
       const a=Math.random()*Math.PI*2;
@@ -712,31 +715,38 @@ const Game = {
         c.strokeStyle='#e2fcff';c.lineWidth=Math.max(2,thickness*0.1);c.stroke();
         c.restore();
       }else if(b.kind==='wind'){
-        // 이전 버전 wind 투사체와의 호환을 위해 기존 렌더링을 남겨둔다.
+        // 검을 휘둘렀을 때 검 끝에서 뻗어나가는 초승달형 바람의 참격.
+        // 모양은 호 형태지만 투사체 자체는 바라보는 방향으로 직진한다.
         const length=b.length||130,thickness=b.thickness||22,curve=b.curve||25;
-        // 진행 방향에 접하는 긴 초승달 칼날. 곡선의 안쪽은 플레이어 쪽을 향한다.
-        c.save();c.translate(Math.round(s.x),Math.round(s.y));c.rotate(Math.atan2(b.vy,b.vx)-Math.PI/2);
+        c.save();
+        c.translate(Math.round(s.x),Math.round(s.y));
+        c.rotate(Math.atan2(b.vy,b.vx));
         c.lineCap='round';c.lineJoin='round';
-        c.strokeStyle='rgba(44,142,169,0.26)';c.lineWidth=thickness*1.35;
-        c.beginPath();c.moveTo(-length*.58,7);c.quadraticCurveTo(0,-curve+8,length*.58,7);c.stroke();
+        // 바람의 잔상
+        c.globalAlpha=.23;
+        c.strokeStyle='#52dff2';c.lineWidth=thickness*1.9;
+        c.beginPath();c.moveTo(-length*.52,5);c.quadraticCurveTo(-length*.12,-curve-8,length*.48,-thickness*.2);c.stroke();
+        c.globalAlpha=.95;
+        // 큼직한 초승달형 바람 칼날
         c.beginPath();
-        c.moveTo(-length*.5,5);
-        c.quadraticCurveTo(-length*.2,-curve+5,0,-curve+4);
-        c.quadraticCurveTo(length*.2,-curve+5,length*.5,5);
-        c.quadraticCurveTo(length*.19,-curve-thickness*.72,0,-curve-thickness*.8);
-        c.quadraticCurveTo(-length*.19,-curve-thickness*.72,-length*.5,5);
-        c.closePath();c.fillStyle='#205a78';c.fill();
+        c.moveTo(-length*.5,thickness*.22);
+        c.quadraticCurveTo(-length*.16,-curve-thickness*.7,length*.48,-thickness*.18);
+        c.quadraticCurveTo(length*.2,-curve+thickness*.85,-length*.5,thickness*.22);
+        c.closePath();
+        c.fillStyle='#246c8b';c.fill();
+        c.strokeStyle='#73e5f2';c.lineWidth=Math.max(2,thickness*.12);c.stroke();
+        // 내부의 밝은 바람 결
+        c.globalAlpha=.9;
         c.beginPath();
-        c.moveTo(-length*.43,3);
-        c.quadraticCurveTo(-length*.18,-curve+4,0,-curve+4);
-        c.quadraticCurveTo(length*.18,-curve+4,length*.43,3);
-        c.quadraticCurveTo(length*.15,-curve-thickness*.3,0,-curve-thickness*.38);
-        c.quadraticCurveTo(-length*.15,-curve-thickness*.3,-length*.43,3);
-        c.closePath();c.fillStyle='#64cde1';c.fill();
-        c.strokeStyle='#d9fbff';c.lineWidth=Math.max(2,thickness*.09);
-        c.beginPath();c.moveTo(-length*.34,1);c.quadraticCurveTo(-length*.1,-curve+3,length*.28,-curve+4);c.stroke();
-        c.strokeStyle='rgba(230,255,255,0.72)';c.lineWidth=1.5;
-        c.beginPath();c.moveTo(-length*.5,thickness*.58);c.quadraticCurveTo(-length*.12,-curve+thickness*.45,length*.42,thickness*.2);c.stroke();
+        c.moveTo(-length*.37,0);
+        c.quadraticCurveTo(-length*.08,-curve-thickness*.28,length*.34,-thickness*.13);
+        c.strokeStyle='#c9fbff';c.lineWidth=Math.max(2,thickness*.2);c.stroke();
+        // 칼날 뒤쪽으로 흩어지는 바람의 짧은 선
+        c.globalAlpha=.62;c.strokeStyle='#8debf4';c.lineWidth=Math.max(1.5,thickness*.09);
+        for(let k=0;k<3;k++){
+          const yy=(k-1)*thickness*.48;
+          c.beginPath();c.moveTo(-length*.62,yy+5);c.quadraticCurveTo(-length*.38,yy-curve*.35,-length*.12,yy-curve*.12);c.stroke();
+        }
         c.restore();
       }else if(b.kind==='burst'){
         // 폭탄 그림자는 바닥에 남고, 폭탄 본체만 높이만큼 위로 떠 보이게 한다.
