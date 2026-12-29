@@ -262,13 +262,12 @@ const Game = {
           // 길쭉한 칼날의 중심선 구간과 적 사이의 최단 거리를 판정한다.
           const speed=Math.hypot(b.vx,b.vy)||1;
           // 칼날의 긴 축을 이동 방향에서 90도 돌려, 가로로 넓게 베는 형태로 판정한다.
-          const ux=b.vx/speed,uy=b.vy/speed;
-          const px=-uy,py=ux;
+          // 화면 기준 가로로 긴 초승달 형태의 넓은 타격 판정.
           const halfLength=(b.length||170)*0.5;
-          const along=Math.max(-halfLength,Math.min(halfLength,(e.x-b.x)*ux+(e.y-b.y)*uy));
+          const along=Math.max(-halfLength,Math.min(halfLength,e.x-b.x));
           const t=along/halfLength;
           const bend=-(b.curve||16)*(1-t*t);
-          const nearestX=b.x+ux*along+px*bend,nearestY=b.y+uy*along+py*bend;
+          const nearestX=b.x+along,nearestY=b.y+bend;
           hit=Math.hypot(e.x-nearestX,e.y-nearestY)<e.r+(b.thickness||28)*0.5;
         }else{
           hit=Math.hypot(e.x-b.x,e.y-b.y)<e.r+b.r;
@@ -726,7 +725,7 @@ const Game = {
         const length=b.length||170,thickness=b.thickness||28,curve=b.curve||16;
         c.save();
         c.translate(Math.round(s.x),Math.round(s.y));
-        c.rotate(Math.atan2(b.vy,b.vx));
+        // 투사체가 어느 방향으로 이동하더라도 참격의 긴 축은 화면 기준 가로로 유지한다.
         c.lineCap='round';c.lineJoin='round';
         c.globalAlpha=.2;
         c.strokeStyle='#52dff2';c.lineWidth=thickness*1.65;
