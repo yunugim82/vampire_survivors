@@ -3,8 +3,8 @@ const Game = {
   canvas:null, ctx:null, width:960, height:600, running:false, paused:false,
   worldWidth:10000, worldHeight:7500, camera:{x:0,y:0},
   lastTime:0, elapsed:0, kills:0, level:1, xp:0, xpNeed:5,
-  player:null, enemies:[], gems:[], pickups:[], projectiles:[], enemyShots:[], particles:[], damageTexts:[], areaEffects:[], fireZones:[], traps:[], windQueue:[], projectileSerial:1,
-  keys:{}, spawnClock:0, attackClock:0, invuln:0, flowerClock:0, windClock:0, burstClock:0, molotovClock:0, spiritClock:0, trapClock:0,
+  player:null, enemies:[], gems:[], pickups:[], lightSources:[], projectiles:[], enemyShots:[], particles:[], damageTexts:[], areaEffects:[], fireZones:[], traps:[], windQueue:[], projectileSerial:1,
+  keys:{}, spawnClock:0, attackClock:0, invuln:0, flowerClock:0, windClock:0, burstClock:0, molotovClock:0, spiritClock:0, trapClock:0, lightSpawnClock:0,
   init(){
     this.canvas=document.getElementById('gameCanvas');
     this.ctx=this.canvas.getContext('2d');
@@ -14,8 +14,8 @@ const Game = {
   },
   reset(){
     this.elapsed=0;this.kills=0;this.level=1;this.xp=0;this.xpNeed=5;
-    this.enemies=[];this.gems=[];this.pickups=[];this.projectiles=[];this.enemyShots=[];this.particles=[];this.damageTexts=[];this.areaEffects=[];this.fireZones=[];this.traps=[];this.windQueue=[];
-    this.spawnClock=0;this.attackClock=0;this.invuln=0;this.flowerClock=0;this.windClock=0;this.burstClock=0;this.molotovClock=0;this.spiritClock=0;this.trapClock=0;this.projectileSerial=1;this.paused=false;
+    this.enemies=[];this.gems=[];this.pickups=[];this.lightSources=[];this.projectiles=[];this.enemyShots=[];this.particles=[];this.damageTexts=[];this.areaEffects=[];this.fireZones=[];this.traps=[];this.windQueue=[];
+    this.spawnClock=0;this.attackClock=0;this.invuln=0;this.flowerClock=0;this.windClock=0;this.burstClock=0;this.molotovClock=0;this.spiritClock=0;this.trapClock=0;this.lightSpawnClock=0;this.projectileSerial=1;this.paused=false;
     this.player=Characters.create('A');
     this.keys={};this.updateCamera();UI.update();this.draw();
   },
@@ -84,16 +84,16 @@ const Game = {
   },
   update(dt){
     this.elapsed+=dt;this.invuln=Math.max(0,this.invuln-dt);
-    this.updatePlayer(dt);this.updateCamera();
+    this.updatePlayer(dt);this.updateCamera();this.updateLightSources(dt);
     Enemies.update(dt);Skills.update(dt);this.updateProjectiles(dt);this.updateFireZones(dt);this.updateEnemyShots(dt);this.updateTraps(dt);this.updateGems(dt);this.updatePickups(dt);this.updateParticles(dt);this.updateDamageTexts(dt);
     // 생존 시간이 길어질수록 생성 간격이 짧아지고, 후반에는 한 번에 여러 적이 등장한다.
     this.spawnClock+=dt;
     const spawnInterval=Enemies.getSpawnInterval(this.elapsed);
     if(this.spawnClock>=spawnInterval){
       this.spawnClock-=spawnInterval;
-      if(this.enemies.length<70)Enemies.spawn();
-      const extraChance=this.elapsed>=180?.38:(this.elapsed>=90?.16:0);
-      if(this.enemies.length<70&&Math.random()<extraChance)Enemies.spawn();
+      if(this.enemies.length<100)Enemies.spawn();
+      const extraChance=this.elapsed>=360?.58:(this.elapsed>=240?.46:(this.elapsed>=120?.24:0));
+      if(this.enemies.length<100&&Math.random()<extraChance)Enemies.spawn();
     }
     UI.update();if(this.player.hp<=0)this.end();
   },
@@ -114,6 +114,70 @@ const Game = {
     this.camera.y=Math.max(0,Math.min(this.worldHeight-this.height,p.y-this.height/2));
   },
   worldToScreen(x,y){return {x:x-this.camera.x,y:y-this.camera.y};},
+  updateLightSources(dt){
+    const p=this.player;
+    this.lightSources=this.lightSources.filter(source=>Math.hypot(source.x-p.x,source.y-p.y)<1450);
+    for(const source of this.lightSources){
+      source.flicker+=dt*(source.type==='torch'?8:5);
+      source.flash=Math.max(0,(source.flash||0)-dt);
+    }
+    this.lightSpawnClock+=dt;
+    if(this.lightSpawnClock>=1.35){
+      this.lightSpawnClock%=1.35;
+      if(this.lightSources.length<18){
+        for(let attempt=0;attempt<12;attempt++){
+          const angle=Math.random()*Math.PI*2;
+          const distance=190+Math.random()*430;
+          const x=Math.max(40,Math.min(this.worldWidth-40,p.x+Math.cos(angle)*distance));
+          const y=Math.max(40,Math.min(this.worldHeight-40,p.y+Math.sin(angle)*distance));
+          const spaced=this.lightSources.every(source=>Math.hypot(source.x-x,source.y-y)>115);
+          if(!spaced)continue;
+          const type=Math.random()<0.58?'candle':'torch';
+          this.lightSources.push({
+            x,y,type,r:type==='candle'?11:14,
+            hp:type==='candle'?2.2:3.2,
+            maxHp:type==='candle'?2.2:3.2,
+            flicker:Math.random()*6,flash:0
+          });
+          break;
+        }
+      }
+    }
+  },
+  damageLightSource(source,amount=1){
+    if(!source||source.hp<=0)return;
+    source.hp-=Math.max(0,Number(amount)||0);
+    source.flash=.16;
+    for(let i=0;i<3;i++){
+      const a=Math.random()*Math.PI*2;
+      this.particles.push({
+        x:source.x,y:source.y,
+        vx:Math.cos(a)*(35+Math.random()*35),vy:Math.sin(a)*(35+Math.random()*35),
+        size:2+Math.floor(Math.random()*2),color:'#ffd36e',life:.22,maxLife:.22
+      });
+    }
+    if(source.hp>0)return;
+    const index=this.lightSources.indexOf(source);
+    if(index>=0)this.lightSources.splice(index,1);
+    const roll=Math.random();
+    // 촛대·횃불 파괴 시 낮은 확률로 회복 고기 또는 자석을 남긴다.
+    if(roll<0.20)this.pickups.push({type:'meat',x:source.x,y:source.y,r:10});
+    else if(roll<0.255)this.pickups.push({type:'magnet',x:source.x,y:source.y,r:10});
+    for(let i=0;i<10;i++){
+      const a=Math.PI*2*i/10,speed=35+Math.random()*85;
+      this.particles.push({
+        x:source.x,y:source.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
+        size:2+Math.floor(Math.random()*3),color:i%2?'#ffbd58':'#e6a65b',
+        life:.32,maxLife:.32
+      });
+    }
+  },
+  damageLightSourcesInRadius(x,y,radius,damage=1){
+    for(let i=this.lightSources.length-1;i>=0;i--){
+      const source=this.lightSources[i];
+      if(Math.hypot(source.x-x,source.y-y)<=radius+source.r)this.damageLightSource(source,damage);
+    }
+  },
   updateProjectiles(dt){
     for(let i=this.projectiles.length-1;i>=0;i--){
       const b=this.projectiles[i];
@@ -166,6 +230,21 @@ const Game = {
 
       b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;b.spin+=dt*2;
       let remove=b.life<=0;
+      if(!remove){
+        for(let j=this.lightSources.length-1;j>=0;j--){
+          const source=this.lightSources[j];
+          if(b.lightHitIds&&b.lightHitIds.includes(source))continue;
+          const hitRadius=source.r+(b.kind==='wind'?(b.thickness||18)*0.45:(b.r||5));
+          if(Math.hypot(source.x-b.x,source.y-b.y)<hitRadius){
+            if(!b.lightHitIds)b.lightHitIds=[];
+            b.lightHitIds.push(source);
+            this.damageLightSource(source,Math.max(0.7,(b.damage||1)*0.65));
+            if(b.pierce>0)b.pierce--;
+            else{remove=true;break;}
+          }
+        }
+      }
+      if(remove){this.projectiles.splice(i,1);continue;}
       for(const e of this.enemies){
         if(e.hp<=0||(b.hitIds&&b.hitIds.includes(e)))continue;
         let hit=false;
@@ -204,6 +283,7 @@ const Game = {
       zone.flicker+=dt;
       if(zone.tick<=0&&zone.life>0){
         zone.tick+=zone.tickRate;
+        this.damageLightSourcesInRadius(zone.x,zone.y,zone.radius,0.65);
         for(const e of this.enemies){
           if(e.hp>0&&Math.hypot(e.x-zone.x,e.y-zone.y)<=zone.radius+e.r){
             this.damageEnemy(e,zone.damage,zone.x,zone.y,0.12);
@@ -307,7 +387,8 @@ const Game = {
   },
   damageEnemy(enemy,amount,sourceX,sourceY,knockbackScale=1){
     if(!enemy||enemy.hp<=0||enemy.dead)return;
-    const damage=Math.max(0,Number(amount)||0);if(!damage)return;
+    const incoming=Math.max(0,Number(amount)||0);if(!incoming)return;
+    const damage=enemy.type==='guardian'&&enemy.shieldActive?incoming*0.42:incoming;
     enemy.hp-=damage;
     this.damageTexts.push({
       x:enemy.x+(Math.random()-.5)*8,y:enemy.y-enemy.r-8,
@@ -343,6 +424,7 @@ const Game = {
   },
   explodeAt(x,y,radius,damage){
     this.areaEffects.push({x,y,radius,life:.24,maxLife:.24});
+    this.damageLightSourcesInRadius(x,y,radius,3.4);
     const colors=['#fff0a0','#ffbd61','#f58d51','#fff7d5'];
     for(let i=0;i<26;i++){
       const a=Math.PI*2*i/26,speed=55+Math.random()*145;
@@ -444,6 +526,26 @@ const Game = {
       px(-3,2,2,2,'#492b35');px(2,2,2,2,'#492b35');
       px(-1,-10,3,3,'#665039');px(1,-12,2,3,'#ffd76d');
       px(-5,7,4,2,'#873e27');px(2,7,4,2,'#873e27');
+    }else if(e.type==='charger'){
+      px(-8,-6,16,13,'#63391f');px(-6,-8,12,14,'#bf542c');
+      px(-4,-10,8,5,'#ed8a3d');px(-9,-3,4,5,'#8e3b29');
+      px(5,-3,4,5,'#8e3b29');px(-4,-2,3,3,'#fff0a0');
+      px(3,-2,3,3,'#fff0a0');px(-4,5,8,3,'#4b2b25');
+      px(-8,7,5,3,'#63391f');px(3,7,5,3,'#63391f');
+    }else if(e.type==='guardian'){
+      px(-10,-7,20,17,'#354c63');px(-8,-9,16,15,'#7895ac');
+      px(-7,-5,14,9,'#a8c2d1');px(-5,-3,3,3,'#ffe8a0');
+      px(3,-3,3,3,'#ffe8a0');px(-5,3,10,3,'#4a6177');
+      px(-12,-4,5,13,'#2b5774');px(7,-4,5,13,'#2b5774');
+      px(-13,-6,7,3,'#9edbff');px(6,-6,7,3,'#9edbff');
+      px(-5,8,5,3,'#283b50');px(2,8,5,3,'#283b50');
+    }else if(e.type==='healer'){
+      px(-7,-5,14,13,'#385b42');px(-5,-9,10,7,'#70b86c');
+      px(-4,-3,8,8,'#e6dfbd');px(-3,-1,2,2,'#26354a');
+      px(2,-1,2,2,'#26354a');px(-2,3,4,2,'#b8d98f');
+      px(-8,6,5,4,'#684c42');px(3,6,5,4,'#684c42');
+      px(-2,-12,4,5,'#fff1a6');px(-1,-15,2,4,'#9ce6a0');
+      px(-9,-8,3,4,'#82cf87');px(6,-8,3,4,'#82cf87');
     }
   },
   draw(){
@@ -486,6 +588,33 @@ const Game = {
       }
     }
     c.strokeStyle='#477d42';c.lineWidth=5;c.strokeRect(-cam.x,-cam.y,this.worldWidth,this.worldHeight);
+    // 파괴할 수 있는 맵 광원: 촛대와 횃불
+    for(const source of this.lightSources){
+      const s=this.worldToScreen(source.x,source.y);
+      if(s.x<-30||s.y<-35||s.x>this.width+30||s.y>this.height+35)continue;
+      const x=Math.round(s.x),y=Math.round(s.y);
+      c.save();
+      if(source.flash>0){
+        c.globalAlpha=.55+source.flash*2;
+      }
+      if(source.type==='candle'){
+        c.fillStyle='#574431';c.fillRect(x-9,y+7,18,4);
+        c.fillStyle='#8a6946';c.fillRect(x-6,y+3,12,5);
+        c.fillStyle='#d7c59a';c.fillRect(x-4,y-8,8,13);
+        c.fillStyle='#fff0bd';c.fillRect(x-3,y-7,6,10);
+        c.fillStyle='#f5b34d';c.fillRect(x-2,y-14,4,7);
+        c.fillStyle='#fff0a0';c.fillRect(x-1,y-12,2,4);
+      }else{
+        c.fillStyle='#4b3629';c.fillRect(x-10,y+7,20,5);
+        c.fillStyle='#8a6544';c.fillRect(x-7,y+2,14,7);
+        c.fillStyle='#57402e';c.fillRect(x-5,y-7,10,12);
+        c.fillStyle='#b77937';c.fillRect(x-3,y-10,6,7);
+        c.fillStyle='#ff963a';c.fillRect(x-4,y-17,8,9);
+        c.fillStyle='#ffe37a';c.fillRect(x-2,y-15,4,6);
+        c.fillStyle='#fff5c5';c.fillRect(x-1,y-13,2,3);
+      }
+      c.restore();
+    }
     // 경험치 보석: 계단형 픽셀 실루엣의 다이아몬드 모양
     for(const g of this.gems){
       const s=this.worldToScreen(g.x,g.y);
@@ -518,7 +647,25 @@ const Game = {
       c.fillStyle='#287dc2';
       c.fillRect(x+2,y+1,3,2);
     }
-    // 맵에 떨어진 회복 고기와 자석: 경험치 레벨업 보상과 독립된 필드 아이템\n    for(const item of this.pickups){\n      const s=this.worldToScreen(item.x,item.y);\n      if(s.x<-24||s.y<-24||s.x>this.width+24||s.y>this.height+24)continue;\n      const x=Math.round(s.x),y=Math.round(s.y);\n      if(item.type==='meat'){\n        c.fillStyle='#6b2d2b';c.fillRect(x-9,y-5,15,10);c.fillStyle='#e86b69';c.fillRect(x-7,y-6,12,9);c.fillStyle='#ffaaa0';c.fillRect(x-4,y-5,6,4);c.fillStyle='#f2e7d6';c.fillRect(x+5,y-3,5,6);c.fillStyle='#fff4df';c.fillRect(x+8,y-2,3,4);\n      }else if(item.type==='magnet'){\n        c.fillStyle='#d94c56';c.fillRect(x-8,y-8,5,15);c.fillRect(x+3,y-8,5,15);c.fillStyle='#f6e9dc';c.fillRect(x-8,y+3,5,5);c.fillRect(x+3,y+3,5,5);c.fillStyle='#4d9ce6';c.fillRect(x-3,y+4,6,4);c.fillStyle='#ffdb79';c.fillRect(x-8,y-9,5,3);c.fillRect(x+3,y-9,5,3);\n      }\n    }\n    // 화염병이 깨진 자리에는 바닥에 남는 불길과 중심부의 뜨거운 불빛을 표시한다.
+    // 맵에서 획득하는 회복 고기와 자석 아이템
+    for(const item of this.pickups){
+      const s=this.worldToScreen(item.x,item.y);
+      if(s.x<-24||s.y<-24||s.x>this.width+24||s.y>this.height+24)continue;
+      const x=Math.round(s.x),y=Math.round(s.y);
+      if(item.type==='meat'){
+        c.fillStyle='#6b2d2b';c.fillRect(x-9,y-5,15,10);
+        c.fillStyle='#e86b69';c.fillRect(x-7,y-6,12,9);
+        c.fillStyle='#ffaaa0';c.fillRect(x-4,y-5,6,4);
+        c.fillStyle='#f2e7d6';c.fillRect(x+5,y-3,5,6);
+        c.fillStyle='#fff4df';c.fillRect(x+8,y-2,3,4);
+      }else if(item.type==='magnet'){
+        c.fillStyle='#d94c56';c.fillRect(x-8,y-8,5,15);c.fillRect(x+3,y-8,5,15);
+        c.fillStyle='#f6e9dc';c.fillRect(x-8,y+3,5,5);c.fillRect(x+3,y+3,5,5);
+        c.fillStyle='#4d9ce6';c.fillRect(x-3,y+4,6,4);
+        c.fillStyle='#ffdb79';c.fillRect(x-8,y-9,5,3);c.fillRect(x+3,y-9,5,3);
+      }
+    }
+    // 화염병이 깨진 자리에는 바닥에 남는 불길과 중심부의 뜨거운 불빛을 표시한다.
     for(const zone of this.fireZones){
       const s=this.worldToScreen(zone.x,zone.y);
       const fade=Math.min(1,zone.life/0.45);
@@ -663,6 +810,12 @@ const Game = {
     for(const e of this.enemies){
       const s=this.worldToScreen(e.x,e.y);
       if(s.x<-45||s.y<-45||s.x>this.width+45||s.y>this.height+45)continue;
+      if(e.type==='guardian'&&e.shieldActive){
+        c.save();c.globalAlpha=.5;c.strokeStyle='#9edbff';c.lineWidth=3;c.beginPath();c.arc(s.x,s.y,e.r+7,0,Math.PI*2);c.stroke();c.restore();
+      }
+      if(e.type==='charger'&&e.chargeState==='windup'){
+        c.save();c.globalAlpha=.75;c.strokeStyle='#ffb15b';c.lineWidth=3;c.beginPath();c.arc(s.x,s.y,e.r+8+Math.sin(e.animTime*18)*3,0,Math.PI*2);c.stroke();c.restore();
+      }
       this.drawEnemySprite(e,s.x,s.y);
     }
     // 적 위에 빨간 피해 숫자가 떠오른 뒤 천천히 사라진다.
